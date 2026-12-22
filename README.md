@@ -2,6 +2,8 @@
 
 Lire un article scientifique en trois phases (survoler, lire, critiquer), au rythme d'un Pomodoro ou d'un chrono, et repartir avec une fiche de lecture en PDF.
 
+**Site : https://pofima.pages.dev**
+
 © 2026 Malick MOHAMED BEKA. Tous droits réservés.
 
 ## Le site
@@ -13,16 +15,9 @@ npm run build
 
 Le site est fabriqué dans `dist/`. Il n'a ni serveur ni base de données : les notes restent sur l'appareil du lecteur.
 
-### Mise en ligne avec Cloudflare
+### Mise en ligne
 
-Cloudflare, **Workers & Pages**, **Create application**, **GitHub**, dépôt `PoFiMa` :
-
-| Réglage | Valeur |
-|---|---|
-| Build command | `npm run build` |
-| Deploy command | `npx wrangler deploy` |
-
-Chaque envoi sur la branche `main` met le site à jour.
+Le site est hébergé par Cloudflare Pages. Chaque envoi sur la branche `main` le met à jour (commande `npm run build`, dossier `dist`).
 
 ## Le programme Windows
 
