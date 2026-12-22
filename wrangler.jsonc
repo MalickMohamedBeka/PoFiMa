@@ -1,5 +1,7 @@
 {
   "name": "pofima",
   "compatibility_date": "2026-12-01",
+  // Construit le site avant chaque déploiement, même si Cloudflare n'a pas de Build command
+  "build": { "command": "npm run build" },
   "assets": { "directory": "./dist" }
 }
