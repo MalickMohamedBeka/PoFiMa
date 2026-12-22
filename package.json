@@ -1,0 +1,24 @@
+{
+  "name": "pofima",
+  "version": "1.4.0",
+  "private": true,
+  "description": "PoFiMa : lire un article en trois phases, avec une fiche à la fin",
+  "author": "Malick MOHAMED BEKA",
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "windows": "node build.mjs && node windows/emballer.mjs"
+  },
+  "dependencies": {
+    "jspdf": "^4.2.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

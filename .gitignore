@@ -1,0 +1,6 @@
+node_modules/
+dist/
+windows/app/index.html
+windows/sortie/
+windows/installation/
+.wrangler/

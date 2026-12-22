@@ -1,0 +1,8 @@
+{
+  "name": "pofima",
+  "productName": "PoFiMa",
+  "version": "1.4.0",
+  "description": "Lire un article en trois phases",
+  "author": "Malick MOHAMED BEKA",
+  "main": "main.js"
+}
