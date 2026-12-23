@@ -3,11 +3,19 @@ import { COULEURS, FEUTRES, MARQUEURS, TEINTES_SECTION, teinte, trait } from "./
 import { MARINE } from "./marque.js";
 
 /* ---------- Mémoire du PDF : sur l'appareil, jamais en ligne ---------- */
-const base = () => new Promise((ok, non) => { const q = indexedDB.open("pofima", 1); q.onupgradeneeded = () => q.result.createObjectStore("pdf"); q.onsuccess = () => ok(q.result); q.onerror = () => non(q.error); });
-const magasin = async (mode, f) => { const b = await base(); return new Promise((ok, non) => { const t = b.transaction("pdf", mode), q = f(t.objectStore("pdf")); t.oncomplete = () => { ok(q.result); b.close(); }; t.onerror = t.onabort = () => { non(t.error); b.close(); }; }); };
+const base = () => new Promise((ok, non) => { const q = indexedDB.open("pofima", 2); q.onupgradeneeded = () => { for (const n of ["pdf", "lectures"]) if (!q.result.objectStoreNames.contains(n)) q.result.createObjectStore(n); }; q.onsuccess = () => { q.result.onversionchange = () => q.result.close(); ok(q.result); }; q.onerror = () => non(q.error); });
+const magasin = async (mode, f, noms = ["pdf"]) => { const b = await base(); return new Promise((ok, non) => { const t = b.transaction(noms, mode), q = f(...noms.map((n) => t.objectStore(n))); t.oncomplete = () => { ok(q?.result); b.close(); }; t.onerror = t.onabort = () => { non(t.error); b.close(); }; }); };
 export const garderPdf = (x) => magasin("readwrite", (s) => s.put(x, "courant"));
 export const relirePdf = () => magasin("readonly", (s) => s.get("courant"));
 export const oublierPdf = () => magasin("readwrite", (s) => s.delete("courant"));
+export const garderSon = (x) => magasin("readwrite", (s) => (x ? s.put(x, "son") : s.delete("son")));
+export const relireSon = () => magasin("readonly", (s) => s.get("son"));
+// Mes lectures : les notes d'un côté, le PDF de l'autre, pour lister sans rien charger de lourd
+const GARDEES = 12;
+export const lister = async () => ((await magasin("readonly", (s) => s.getAll(), ["lectures"])) || []).sort((a, b) => b.quand - a.quand);
+export const jeter = (id) => magasin("readwrite", (l, p) => { l.delete(id); p.delete(`l:${id}`); }, ["lectures", "pdf"]);
+export const ranger = async (x, pdf) => { await magasin("readwrite", (l, p) => { l.put(x, x.id); if (pdf) p.put(pdf, `l:${x.id}`); }, ["lectures", "pdf"]); for (const v of (await lister()).slice(GARDEES)) await jeter(v.id); };
+export const sortirPdf = (id) => magasin("readonly", (s) => s.get(`l:${id}`));
 
 let moteur;
 export const chargerMoteur = () => moteur ||= new Promise((ok, non) => {
@@ -23,7 +31,7 @@ export const Marqueur = ({ cle, t = 22 }) => { const m = MARQUEURS[cle]; return 
   </svg>); };
 
 const Trace = ({ d, t = 20 }) => <svg viewBox="0 0 24 24" width={t} height={t} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
-export const T = { ampoule: "M9 18h6M10 21h4M12 3a6 6 0 0 0-3.600 10.800c.6.500.9 1.200.9 2v.2h5.400v-.2c0-.8.3-1.500.9-2A6 6 0 0 0 12 3z", telecharger: "M12 4v11M7 10.500l5 5 5-5M5 20h14", fait: "M5 12.500l5 5L20 7", ambiance: "M3 19l6-9 4 6 3-4 5 7zM16.500 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4z", moins: "M5 12h14", plus: "M5 12h14M12 5v14", zone: "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 12h8", annuler: "M4 9h10a6 6 0 0 1 0 12h-3M4 9l5-5M4 9l5 5", note: "M4 20l1-5L16 4l4 4L9 19zM14 6l4 4", panneau: "M3 5h18v14H3zM15 5v14", jouer: "M7 4l13 8-13 8z", pause: "M8 5v14M16 5v14", passer: "M5 5l9 7-9 7zM19 5v14", grand: "M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z", livre: "M4 5c3-1 6-1 8 1 2-2 5-2 8-1v14c-3-1-6-1-8 1-2-2-5-2-8-1zM12 6v14", poubelle: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13", copier: "M9 9h11v11H9zM5 15H4V4h11v1" };
+export const T = { arret: "M12 3v8M6.500 6.500a8 8 0 1 0 11 0", ampoule: "M9 18h6M10 21h4M12 3a6 6 0 0 0-3.600 10.800c.6.500.9 1.200.9 2v.2h5.400v-.2c0-.8.3-1.500.9-2A6 6 0 0 0 12 3z", telecharger: "M12 4v11M7 10.500l5 5 5-5M5 20h14", fait: "M5 12.500l5 5L20 7", ambiance: "M3 19l6-9 4 6 3-4 5 7zM16.500 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4z", moins: "M5 12h14", plus: "M5 12h14M12 5v14", zone: "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 12h8", annuler: "M4 9h10a6 6 0 0 1 0 12h-3M4 9l5-5M4 9l5 5", note: "M4 20l1-5L16 4l4 4L9 19zM14 6l4 4", panneau: "M3 5h18v14H3zM15 5v14", jouer: "M7 4l13 8-13 8z", pause: "M8 5v14M16 5v14", passer: "M5 5l9 7-9 7zM19 5v14", grand: "M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z", livre: "M4 5c3-1 6-1 8 1 2-2 5-2 8-1v14c-3-1-6-1-8 1-2-2-5-2-8-1zM12 6v14", poubelle: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13", copier: "M9 9h11v11H9zM5 15H4V4h11v1" };
 
 // Un marqueur occupe un carré de 17 points, dans le repère du PDF. Il se loge dans la marge, à gauche de la première ligne
 // telle qu'on la voit : la page peut être tournée ou rognée.

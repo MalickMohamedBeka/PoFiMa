@@ -1,12 +1,12 @@
 // Ambiances de concentration : de vrais enregistrements, chargés à la demande,
 // fondus sur eux-mêmes pour ne jamais entendre la coupure.
-const T = { pluie: "M7 15a4.5 4.5 0 0 1 .4-9A6 6 0 0 1 19 8.5a3.5 3.5 0 0 1-1 6.5M8 18l-1 3M12.5 17l-1.2 4M17 18l-1 3", orage: "M7 14a4.5 4.5 0 0 1 .4-9A6 6 0 0 1 19 7.5a3.5 3.5 0 0 1-1 6.5M13 11l-3 5h4l-3 5", ruisseau: "M3 7c3-3 6 3 9 0s6 3 9 0M3 12.5c3-3 6 3 9 0s6 3 9 0M3 18c3-3 6 3 9 0s6 3 9 0", vagues: "M2 18c4 0 4-3 7-3s3 3 6 3 3-3 7-3M4 12C5 6 10 4 14 6c-3 0-4 3-2 5", foret: "M12 21v-5M12 3l5 7h-3l4 6H6l4-6H7z", feu: "M12 3c1 4 5 5.5 5 10.5a5 5 0 0 1-10 0c0-2 1-3 2-4 .3 1.6 1 2.2 1.6 2.4C10.400 9 10.500 6 12 3z", nuit: "M20 14A8.500 8.500 0 0 1 10 4a8.500 8.500 0 1 0 10 10zM17 4v4M15 6h4", cafe: "M4 9h12v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM16 11h2a2.500 2.500 0 0 1 0 5h-2M8 3v3M12 3v3", vent: "M3 9h11a3 3 0 1 0-3-3M3 13h15a3 3 0 1 1-3 3M3 17h6a2 2 0 1 1-2 2", piano: "M3 5h18v14H3zM9 5v8M15 5v8M7.500 13h3M13.500 13h3M9 13v6M15 13v6", brun: "M3 12h2l2-6 3 13 3-15 3 12 2-4h3", horloge: "M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z" };
+const T = { coran: "M12 7c-2-2-5-2.500-9-2v13c4-.5 7 0 9 2 2-2 5-2.500 9-2V5c-4-.5-7 0-9 2zM12 7v13", perso: "M9 18V6l10-2v11M9 18a2.500 2.500 0 1 1-5 0 2.500 2.500 0 0 1 5 0zM19 15a2.500 2.500 0 1 1-5 0 2.500 2.500 0 0 1 5 0z", pluie: "M7 15a4.5 4.5 0 0 1 .4-9A6 6 0 0 1 19 8.5a3.5 3.5 0 0 1-1 6.5M8 18l-1 3M12.5 17l-1.2 4M17 18l-1 3", orage: "M7 14a4.5 4.5 0 0 1 .4-9A6 6 0 0 1 19 7.5a3.5 3.5 0 0 1-1 6.5M13 11l-3 5h4l-3 5", ruisseau: "M3 7c3-3 6 3 9 0s6 3 9 0M3 12.5c3-3 6 3 9 0s6 3 9 0M3 18c3-3 6 3 9 0s6 3 9 0", vagues: "M2 18c4 0 4-3 7-3s3 3 6 3 3-3 7-3M4 12C5 6 10 4 14 6c-3 0-4 3-2 5", foret: "M12 21v-5M12 3l5 7h-3l4 6H6l4-6H7z", feu: "M12 3c1 4 5 5.5 5 10.5a5 5 0 0 1-10 0c0-2 1-3 2-4 .3 1.6 1 2.2 1.6 2.4C10.400 9 10.500 6 12 3z", nuit: "M20 14A8.500 8.500 0 0 1 10 4a8.500 8.500 0 1 0 10 10zM17 4v4M15 6h4", cafe: "M4 9h12v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM16 11h2a2.500 2.500 0 0 1 0 5h-2M8 3v3M12 3v3", vent: "M3 9h11a3 3 0 1 0-3-3M3 13h15a3 3 0 1 1-3 3M3 17h6a2 2 0 1 1-2 2", piano: "M3 5h18v14H3zM9 5v8M15 5v8M7.500 13h3M13.500 13h3M9 13v6M15 13v6", brun: "M3 12h2l2-6 3 13 3-15 3 12 2-4h3", horloge: "M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z" };
 export const SONS = {
-  horloge: { nom: "Tic-tac" }, piano: { nom: "Piano calme", gain: 1.5 }, pluie: { nom: "Pluie" }, orage: { nom: "Orage", gain: 0.85 }, ruisseau: { nom: "Ruisseau" }, vagues: { nom: "Vagues", gain: 1.4 },
-  foret: { nom: "Forêt", gain: 1.8 }, feu: { nom: "Feu de bois", gain: 0.85 }, nuit: { nom: "Nuit d'été", gain: 0.9 }, vent: { nom: "Vent", gain: 0.8 }, cafe: { nom: "Café", gain: 0.85 }, brun: { nom: "Bruit brun", gain: 0.5 },
+  horloge: { nom: "Tic-tac" }, coran: { nom: "Coran", flux: true }, piano: { nom: "Piano calme", gain: 1.5 }, pluie: { nom: "Pluie" }, orage: { nom: "Orage", gain: 0.85 }, ruisseau: { nom: "Ruisseau" }, vagues: { nom: "Vagues", gain: 1.4 },
+  foret: { nom: "Forêt", gain: 1.8 }, feu: { nom: "Feu de bois", gain: 0.85 }, nuit: { nom: "Nuit d'été", gain: 0.9 }, vent: { nom: "Vent", gain: 0.8 }, cafe: { nom: "Café", gain: 0.85 }, brun: { nom: "Bruit brun", gain: 0.5 }, perso: { nom: "Mon son", flux: true },
 };
 for (const k in SONS) SONS[k].trait = T[k];
-export const CREDITS = "Pluie : alex36917. Orage : digifishmusic. Vagues : Luftrum. Piano : Alexander Holm (Salamander). Sons raccourcis et adaptés, CC BY. Ruisseau : gluckose. Forêt : kvgarlic. Vent : felix.blume. Tic-tac : cmorris035. CC0. Feu : ezwa. Nuit : Lisa Redfern. Café : stephan. Domaine public.";
+export const CREDITS = "Pluie : alex36917. Orage : digifishmusic. Vagues : Luftrum. Piano : Alexander Holm (Salamander). Sons raccourcis et adaptés, CC BY. Ruisseau : gluckose. Forêt : kvgarlic. Vent : felix.blume. Tic-tac : cmorris035. CC0. Feu : ezwa. Nuit : Lisa Redfern. Café : stephan. Domaine public. Coran : récitations de Mishary Alafasy et Abdul Basit Abdus Samad, diffusées par Islamic Network (alquran.cloud).";
 
 const tampons = {}, voix = {};
 let ctx, bus, voulus = [], erreur = () => {};
@@ -64,10 +64,10 @@ function piano(b, sortie) {
 export function jouerSons(contexte, sortie, liste, surErreur) {
   ctx = contexte; erreur = surErreur; if (!ctx) return;
   if (!bus) { bus = ctx.createDynamicsCompressor(); bus.threshold.value = -12; bus.knee.value = 8; bus.ratio.value = 12; bus.attack.value = 0.004; bus.release.value = 0.2; bus.connect(sortie); } // évite toute saturation
-  voulus = liste.filter((x) => SONS[x] && x !== "horloge");
+  voulus = liste.filter((x) => SONS[x] && !SONS[x].flux && x !== "horloge");
   const dose = 1 / Math.sqrt(Math.max(1, voulus.length)), la = ctx.currentTime;
   for (const [k, v] of Object.entries(voix)) if (!voulus.includes(k)) {
-    delete voix[k]; v.g.gain.cancelScheduledValues(la); v.g.gain.setTargetAtTime(0, la, 0.28); setTimeout(() => { v.jeu?.stop(); v.g.disconnect(); }, 1600);
+    delete voix[k]; v.g.gain.cancelScheduledValues(la); v.g.gain.setTargetAtTime(0, la, 0.28); setTimeout(() => { v.jeu?.stop(); v.g.disconnect(); if (!voix[k]) delete tampons[k]; }, 1600);
   }
   for (const k of voulus) {
     const niveau = (SONS[k].gain || 1) * dose * 2.2;

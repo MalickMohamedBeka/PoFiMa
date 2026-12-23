@@ -5,13 +5,15 @@ import TICS from "./tics.b64";
 import { creerNotes, creerPdf } from "./fiche-pdf.js";
 import { MARINE, NOM, SIGNATURE } from "./marque.js";
 import Accueil, { Logo } from "./accueil.jsx";
-import Lecture, { Marques, Marqueur, Trace, T, chargerMoteur, garderPdf, oublierPdf, relirePdf } from "./lecture.jsx";
+import Lecture, { Marques, Marqueur, Trace, T, chargerMoteur, garderPdf, oublierPdf, relirePdf, garderSon, jeter, lister, ranger, relireSon, sortirPdf } from "./lecture.jsx";
 import { MARQUEURS, TEINTES_SECTION, teinte, trait } from "./marqueurs.js";
 import Avis from "./avis.jsx";
 import Guide from "./guide.jsx";
 import Conseils from "./conseils.jsx";
 import Decor, { DECORS } from "./pauses.jsx";
 import { CREDITS, SONS, jouerSons, ticSons } from "./ambiances.js";
+import { RECITATEURS, SOURATES, jouerFlux, recitation } from "./flux.js";
+import Lectures from "./lectures.jsx";
 
 /* ---------- Contenu ---------- */
 const PHASES = [
@@ -29,10 +31,17 @@ const TEINTES = {
   p1: ["#1B4B8F", "#113463"], p2: ["#14574A", "#0C3B32"], p3: ["#6B2145", "#48142E"],
   fin: [MARINE, "#141E2C"],
 };
-const DEFAUT = { p1: 10, p2: 25, p3: 15, pause: 5, decors: [0, 1], son: true, pausePlein: true, lecteur: "", sons: ["horloge"], horloge: "classique", volume: 70, plein: true, auto: true };
+const DEFAUT = { p1: 10, p2: 25, p3: 15, pause: 5, decors: [0, 1], son: true, pausePlein: true, lecteur: "", sons: ["horloge"], horloge: "classique", sourate: 55, recitateur: "alafasy", volume: 70, plein: true, auto: true };
 const CLE = "pomodoro-lecture-v1";
 
-const ecrire = (o) => { try { localStorage.setItem(CLE, JSON.stringify(o)); } catch {} };
+const MOI = Math.random().toString(36).slice(2); // cet onglet
+const ecrire = (o) => {
+  try {
+    const autre = localStorage.getItem(`${CLE}-onglet`);
+    if (document.hidden && autre && autre !== MOI) return true; // un onglet caché n'écrase pas celui où l'on travaille
+    localStorage.setItem(CLE, JSON.stringify(o)); if (autre !== MOI) localStorage.setItem(`${CLE}-onglet`, MOI); return true;
+  } catch { return false; }
+};
 const minutes = (i, r) => (ETAPES[i] ? r[ETAPES[i].id] : 0);
 const duree = (i, r) => minutes(i, r) * 60000;
 const borne = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -51,7 +60,7 @@ function lire() {
   if (g.r) {
     const r = { ...g.r }; g.r = r;
     for (const [k, d] of Object.entries(DEFAUT)) if (k in r) {
-      if (typeof d === "number") r[k] = Math.round(nombre(r[k], k === "volume" ? 0 : 1, { volume: 100, pause: 30 }[k] || 99, d));
+      if (typeof d === "number") r[k] = Math.round(nombre(r[k], k === "volume" ? 0 : 1, { volume: 100, pause: 30, sourate: 114 }[k] || 99, d));
       else if (typeof d === "boolean" ? typeof r[k] !== "boolean" : typeof d === "string" && typeof r[k] !== "string") r[k] = d;
     }
     if (r.sons && !Array.isArray(r.sons)) r.sons = DEFAUT.sons;
@@ -86,6 +95,9 @@ function reducteur(s0, a) {
     case "stop": return s.fin ? { ...s, reste: s.chrono ? s.fin - Date.now() : Math.max(0, s.fin - Date.now()), fin: null } : s;
     case "ecarter": return { ...s, etape: FIN, reste: 0, fin: null, ecarte: true };
     case "aller": return { ...s, ecarte: s.ecarte && a.i === FIN, depuis: Date.now(), etape: a.i, reste: duree(a.i, a.r), fin: s.fin && a.i < FIN ? Date.now() + duree(a.i, a.r) : null };
+    // Refaire l'étape : son temps repart à zéro, et le minuteur continue s'il tournait
+    case "refaire": { const reste = duree(s.etape, a.r), id = ETAPES[s.etape].id; return { ...s, reste, fin: s.fin ? Date.now() + reste : null, depuis: Date.now(), temps: { ...s.temps, [id]: 0 } }; }
+    case "debut": { const reste = duree(0, a.r); return { ...s, etape: 0, reste, fin: s.fin ? Date.now() + reste : null, depuis: Date.now(), debut: Date.now(), temps: NEUF, ecarte: false }; }
     case "zero": return { ...s, temps: NEUF, debut: null, ecarte: false, chrono: false, etape: 0, reste: duree(0, a.r), fin: null };
     case "remettre": return { ...a.s, fin: null, cloche: s.cloche }; // après la visite guidée
     // Une durée modifiée s'applique tout de suite, même à une phase entamée :
@@ -456,6 +468,7 @@ function App() {
   const [aSauver, setASauver] = useState(garde.aSauver || { fiche: false, pdf: false }), [question, setQuestion] = useState(null), confirmer = useRef(null);
   const exemple = useRef(false), pdfRef = useRef(null), lectureRef = useRef(false);
   // Un article arrive avec du retard : ces numéros disent si la demande est toujours la dernière
+  const fichier = useRef(chaine(garde.fichier)); // numéro de cette lecture dans « Mes lectures »
   const demande = useRef(0), recherche = useRef(0), chargement = useRef(null), article = useRef(garde.article || "");
   const guideRef = useRef(guide), avantVisite = useRef(null), enAttente = useRef(null); guideRef.current = guide;
   const setMarques = useRef((f) => { poserMarques((l) => { const n = typeof f === "function" ? f(l) : f; if (n !== l) passe.current = [...passe.current.slice(-40), l]; return n; }); setASauver({ fiche: true, pdf: true }); setEnregistre(""); }).current;
@@ -515,15 +528,42 @@ function App() {
   useEffect(() => { if (fini) setEcoute(false); }, [fini]);
   // Les ambiances jouent avec le minuteur, ou sans lui dès qu'un son est choisi
   useEffect(() => { jouerSons(audio, sortie, r.son && (actif || sonsOuvert || ecoute) ? r.sons : [], (k) => setAvis(`« ${SONS[k].nom} » n'a pas pu se charger. Vérifiez la connexion.`)); }, [actif, sonsOuvert, ecoute, r.sons, r.son]);
-  const sauver = useRef(null), attente = useRef(0);
+  /* Sons longs : récitation ou fichier personnel */
+  const [monSon, setMonSon] = useState(null), choixSon = useRef(null), adresseSon = useRef("");
+  const poserSon = (x) => { if (adresseSon.current) URL.revokeObjectURL(adresseSon.current); adresseSon.current = x ? URL.createObjectURL(x.fichier) : ""; setMonSon(x ? { nom: x.nom, src: adresseSon.current } : null); };
+  useEffect(() => { relireSon().then((x) => x && poserSon(x)).catch(() => {}); }, []);
+  const prendreSon = (f) => {
+    if (!f) return; if (!/^audio\//.test(f.type) && !/\.(mp3|m4a|ogg|opus|wav|flac|aac)$/i.test(f.name)) return dire("Choisissez un fichier audio.");
+    if (f.size > 150e6) return dire("Ce fichier dépasse 150 Mo.");
+    const x = { nom: f.name.replace(/\.\w+$/, ""), fichier: f }; poserSon(x); setEcoute(true); setR((q) => ({ ...q, son: true, sons: ["perso"] }));
+    garderSon(x).catch(() => dire("Le son marche, mais n'a pas pu être gardé pour la prochaine fois."));
+  };
+  const flux = !r.son || !(actif || sonsOuvert || ecoute) ? "" : r.sons.includes("coran") ? recitation(r.sourate, r.recitateur) : r.sons.includes("perso") ? monSon?.src || "" : "";
+  useEffect(() => { jouerFlux(flux, r.volume / 100, () => setAvis(rRef.current.sons.includes("coran") ? "La récitation n'a pas pu se charger. Vérifiez la connexion." : "Ce fichier audio ne peut pas être lu ici.")); }, [flux, r.volume]);
+  const sauver = useRef(null), attente = useRef(0), fragile = useRef(false), aSauverRef = useRef(aSauver); aSauverRef.current = aSauver;
   sauver.current = () => {
     const x = { titre, fiche, etape: s.etape, reste: s.reste, temps: solder(s).temps, debut: s.debut, ecarte: s.ecarte, chrono: s.chrono, marques, position: position.current, aSauver }, v = avantVisite.current;
     // Pendant la visite guidée, la mémoire garde la vraie lecture, jamais l'exemple
     if (v) for (const k in x) x[k] = k in v ? v[k] : v.s[k];
-    ecrire({ r, accueil: !accueil, guide: guideVu, retour, article: article.current, ...x });
+    const ecrit = ecrire({ r, accueil: !accueil, guide: guideVu, retour, article: article.current, fichier: fichier.current, ...x });
+    if (!ecrit && !fragile.current) { fragile.current = true; dire("Ce navigateur n'enregistre pas vos notes. Téléchargez votre fiche avant de fermer."); }
   };
+  // Dernière écriture quand on quitte la page. Si un autre onglet a pris la main, on reprend son travail sans perdre le nôtre
+  useEffect(() => {
+    const partir = () => sauver.current();
+    const voirPage = async () => {
+      if (document.hidden) return partir();
+      let la, o; try { o = localStorage.getItem(`${CLE}-onglet`); la = JSON.parse(localStorage.getItem(CLE)); } catch {}
+      if (!o || o === MOI) return;
+      if (la?.article !== article.current || la?.titre !== etatRef.current.titre) await archiverRef.current();
+      location.reload();
+    };
+    const fermer = (x) => { if (fragile.current && (aSauverRef.current.fiche || aSauverRef.current.pdf)) x.preventDefault(); };
+    document.addEventListener("visibilitychange", voirPage); addEventListener("pagehide", partir); addEventListener("beforeunload", fermer);
+    return () => { document.removeEventListener("visibilitychange", voirPage); removeEventListener("pagehide", partir); removeEventListener("beforeunload", fermer); };
+  }, []);
   useEffect(() => sauver.current(), [retour, guideVu, marques, aSauver, accueil, r, titre, fiche, pdf, s.etape, sec, actif, s.chrono]);
-  useEffect(() => { document.title = fini ? "Article terminé" : actif ? `${mm}:${ss} ${e.nom}` : NOM; }, [sec, actif, s.etape]);
+  useEffect(() => { document.title = fini ? (aSauver.fiche ? "PDF à télécharger" : "Article terminé") : actif ? `${mm}:${ss} ${e.nom}` : NOM; }, [sec, actif, s.etape, aSauver.fiche]);
 
   // Écran maintenu allumé pendant une phase
   useEffect(() => {
@@ -559,11 +599,41 @@ function App() {
   const terminer = () => { preparerSon(); agir({ t: "terminer", r }); };
   const vider = () => { poserMarques([]); passe.current = []; position.current = null; setChoisie(null); setRelire(false); };
   const oublierDemandes = () => { demande.current++; recherche.current++; setCharge(false); setCherche(false); };
-  const recommencer = () => { setEcoute(false); oublierDemandes(); article.current = ""; agir({ t: "zero", r }); setTitre(""); setFiche(VIDE); setNotes(false); setEnregistre(""); vider(); setPdf(null); setASauver({ fiche: false, pdf: false }); oublierPdf().catch(() => {}); };
+  const recommencer = (garderFichier) => { setEcoute(false); oublierDemandes(); article.current = ""; fichier.current = ""; agir({ t: "zero", r }); setTitre(""); setFiche(VIDE); setNotes(false); setEnregistre(""); vider(); setPdf(null); setASauver({ fiche: false, pdf: false }); if (garderFichier !== true) oublierPdf().catch(() => {}); };
+  /* Mes lectures : un article quitté est rangé, jamais effacé */
+  const [lectures, setLectures] = useState([]), listeLectures = useRef(null), arret = useRef(null), archiverRef = useRef(null);
+  const relister = () => lister().then(setLectures).catch(() => {});
+  useEffect(() => { relister(); }, []);
+  const aGarder = () => !exemple.current && (pdf || marques.length > 0 || titre.trim() || [...SECTIONS.map((q) => q.cle), "idee", "mots"].some((k) => fiche[k].trim()));
+  const archiver = archiverRef.current = async () => {
+    if (!aGarder()) return true;
+    const id = fichier.current ||= `${Date.now()}-${MOI}`;
+    try {
+      await ranger({ id, quand: Date.now(), titre: titre.trim() || pdf?.nom.replace(/\.pdf$/i, "") || "Sans titre", vraiTitre: titre, fiche, marques, etape: s.etape, reste: s.reste, temps: solder(s).temps, debut: s.debut, ecarte: s.ecarte, chrono: s.chrono, position: position.current, aSauver, article: article.current, pdf: !!pdf }, pdf && { nom: pdf.nom, octets: pdf.octets });
+      relister(); return true;
+    } catch (x) { console.warn(x); return false; }
+  };
+  // Range l'article en cours puis passe à la suite. Si le rangement échoue, rien n'est effacé sans accord.
+  const quitter = async (faire, message = "Lecture rangée dans « Mes lectures ».") => {
+    const avait = aGarder();
+    if (await archiver()) { faire(); if (avait) dire(message); }
+    else setQuestion({ titre: "Impossible de garder cette lecture", texte: "L'appareil manque de place ou bloque l'enregistrement. Vos notes seront effacées si vous continuez.", oui: "Effacer et continuer", faire });
+  };
   const suivant = () => {
     const reste = [aSauver.fiche && "la fiche", pdf && marques.length > 0 && aSauver.pdf && "l'article annoté"].filter(Boolean);
-    if (!reste.length) return recommencer();
-    setQuestion({ titre: "Passer à l'article suivant ?", texte: `Vous n'avez pas téléchargé ${reste.join(" ni ")}. Vos notes sur cet article seront effacées.`, oui: "Effacer et continuer", faire: recommencer });
+    if (!reste.length) return quitter(recommencer);
+    setQuestion({ titre: "Passer à l'article suivant ?", texte: `Vous n'avez pas téléchargé ${reste.join(" ni ")}. Rien n'est perdu : tout sera rangé dans « Mes lectures ».`, oui: "Continuer", faire: () => quitter(recommencer) });
+  };
+  const rouvrir = (x) => {
+    listeLectures.current?.close();
+    quitter(async () => {
+      const f = x.pdf ? await sortirPdf(x.id).catch(() => null) : null;
+      recommencer(!!f); fichier.current = x.id; article.current = x.article || "";
+      agir({ t: "remettre", s: { cloche: 0, depuis: 0, etape: x.etape, reste: x.reste, temps: { ...NEUF, ...x.temps }, debut: x.debut, ecarte: x.ecarte, chrono: x.chrono } });
+      setTitre(x.vraiTitre); setFiche({ ...VIDE, ...x.fiche }); poserMarques(x.marques.flatMap(marqueSaine)); position.current = x.position; setASauver(x.aSauver);
+      if (f) { garderPdf(f).catch(() => { fragile.current = true; }); afficher(f, false); }
+      dire(f || !x.pdf ? "Lecture retrouvée, là où vous l'aviez laissée." : "Notes retrouvées. Ajoutez de nouveau le PDF pour revoir l'article.");
+    }, "");
   };
   const afficher = (x, neuf, avant) => (chargement.current = ouvrirPdf(x, neuf, avant));
   // « avant » efface l'ancien article, seulement une fois le nouveau lu sans erreur
@@ -575,7 +645,8 @@ function App() {
       avant?.(); article.current = `${nom}|${octets.length}`;
       setPdf({ doc, nom, octets, moteur: m }); setGrand(false); setNotes(false);
       if (!neuf) return;
-      garderPdf({ nom, octets }).catch(() => dire("Article ouvert, mais trop lourd pour être gardé en mémoire. Ne fermez pas la page."));
+      navigator.storage?.persist?.().catch(() => {});
+      garderPdf({ nom, octets }).catch(() => { fragile.current = true; dire("Article ouvert, mais trop lourd pour être gardé en mémoire. Ne fermez pas la page."); });
       const ref = await m.reference(doc).catch(() => ({})); if (n !== demande.current) return;
       setTitre((t) => t.trim() || ref.titre || ""); setFiche((f) => ({ ...f, doi: f.doi || ref.doi || "", auteurs: f.auteurs || ref.auteurs || "" }));
       // Lire sans avoir lancé le minuteur laissait le temps de lecture à zéro et le son muet
@@ -593,17 +664,16 @@ function App() {
   };
   const recevoirRef = useRef(null), recevoir = (x) => {
     if (guide) { enAttente.current = x; return; } // ouvert à la fin de la visite
-    const n = marques.length, combien = n > 1 ? `${n} marques` : "marque";
+    const n = marques.length, poser = () => afficher(x, true, () => { vider(); fichier.current = ""; agir({ t: "zero", r }); recherche.current++; setCherche(false); setTitre(""); setFiche(VIDE); setEnregistre(""); setASauver({ fiche: false, pdf: false }); });
+    const faire = () => quitter(poser, "L'article précédent est rangé dans « Mes lectures ».");
     if (!pdf) {
       // Le PDF n'avait pas pu être gardé : s'il revient, il retrouve ses marques
       if (!n || article.current === `${x.nom}|${x.octets.length}`) return afficher(x, true);
-      return setQuestion({ titre: "Est-ce un autre article ?", texte: `${n > 1 ? `Vos ${combien} viennent` : "Votre marque vient"} d'un autre fichier. ${n > 1 ? "Elles seront effacées" : "Elle sera effacée"}, vos notes restent.`, oui: "Ouvrir", faire: () => afficher(x, true, vider) });
+      return setQuestion({ titre: "Est-ce un autre article ?", texte: "Vos marques viennent d'un autre fichier. Elles seront rangées avec vos notes dans « Mes lectures ».", oui: "Ouvrir", faire });
     }
     const ecrits = fiche.note > 0 || [...SECTIONS.map((q) => q.cle), "idee", "mots"].some((k) => fiche[k].trim());
-    const faire = () => afficher(x, true, () => { vider(); recherche.current++; setCherche(false); setTitre(""); setFiche(VIDE); setEnregistre(""); setASauver({ fiche: false, pdf: false }); });
     if (!n && !ecrits) return faire();
-    const quoi = [n && (n > 1 ? `Ses ${combien}` : "Sa marque"), ecrits && (n ? "vos notes" : "Vos notes")].filter(Boolean).join(" et ");
-    setQuestion({ titre: "Remplacer l'article ouvert ?", texte: `${quoi} ${n === 1 && !ecrits ? "sera effacée" : "seront effacées"}.`, oui: "Remplacer", faire });
+    setQuestion({ titre: "Ouvrir ce nouvel article ?", texte: "L'article en cours, ses marques et vos notes seront rangés dans « Mes lectures ». Vous pourrez les reprendre.", oui: "Ouvrir", faire });
   };
   recevoirRef.current = recevoir;
   // Un lien ou un DOI : le site (ou le programme Windows) va chercher le PDF en accès libre
@@ -637,7 +707,8 @@ function App() {
     }
   };
   const ouvrirRef = useRef(null); ouvrirRef.current = ouvrirFichier;
-  useEffect(() => { relirePdf().then((x) => x && afficher(x, false)).catch(() => {}); }, []);
+  useEffect(() => { relirePdf().then((x) => x && afficher(x, false)).catch(() => {});
+    if (garde.accueil && garde.guide && (garde.marques.length || garde.titre)) dire(garde.etape === FIN && (garde.aSauver.fiche || garde.aSauver.pdf) ? "Votre lecture vous attend. Pensez à télécharger vos PDF." : "Lecture retrouvée, là où vous l'aviez laissée."); }, []);
   useEffect(() => {
     const porte = (e) => [...(e.dataTransfer?.types || [])].includes("Files"); let t;
     const dessus = (e) => { if (!porte(e)) return; e.preventDefault(); setSurvol(true); clearTimeout(t); t = setTimeout(() => setSurvol(false), 250); };
@@ -676,7 +747,7 @@ function App() {
     { cible: "aside", titre: "Marques et fiche", texte: "Tout ce que vous marquez se retrouve ici, avec sa page. L'onglet « Fiche » se remplit au fil de la lecture.", avant: async () => { await montrerExemple(); if (!guideRef.current) return; setCote(true); setOnglet("marques"); }, apres: () => petit && setCote(false) },
     { cible: ".bouton-conseils", titre: "Une ampoule pour bien lire", texte: "Que regarder dans cette phase, dans quel ordre, et comment savoir que c'est réussi.", avant: montrerExemple },
     { cible: "[aria-label='Mode chrono (R)']", titre: "Le mode chrono", texte: "Le temps monte au lieu de descendre, sans limite. Pratique pour savoir combien une phase vous prend vraiment.", avant: montrerExemple },
-    { cible: ".bouton-sons", titre: "Des sons pour se concentrer", texte: "Pluie, piano calme, vagues, forêt, tic-tac… Ouvrez, écoutez, gardez celui qui vous aide.", avant: montrerExemple },
+    { cible: ".bouton-sons", titre: "Des sons pour se concentrer", texte: "Pluie, piano, vagues, Coran, tic-tac, ou votre propre fichier audio. Écoutez, puis gardez celui qui vous aide.", avant: montrerExemple },
     { cible: "nav [aria-label='Réglages']", titre: "Vos réglages", texte: "Durées, plein écran, et votre nom pour les fiches. Vous pourrez aussi y relancer cette visite.", avant: montrerExemple },
     { cible: "footer", titre: "Survoler, lire, critiquer", texte: "Votre parcours, avec une pause entre chaque phase. Cliquez sur une étape pour y aller directement.", avant: montrerExemple },
     { cible: ".s-pdf", titre: "Repartez avec deux PDF", texte: "Ici, à tout moment : la fiche de lecture et l'article annoté. À vous de jouer !", avant: montrerExemple },
@@ -768,7 +839,7 @@ function App() {
   useEffect(() => {
     clavier.current = (ev) => {
       if (accueil || guide || avisOuvert || choixArticle.current?.open) return;
-      if (confirmer.current?.open || dialogue.current?.open) return;
+      if (document.querySelector("dialog[open]")) return;
       if (ev.key === "Escape" && conseils) return setConseils(false);
       if (ev.key === "Escape" && sonsOuvert) return setSonsOuvert(false);
       if (ev.key === "Escape" && notes && !fini) { document.activeElement?.blur(); return setNotes(false); }
@@ -838,6 +909,7 @@ function App() {
           {!fini && e.id !== "pause" && <button className="ico bouton-conseils" aria-label="Conseils de lecture" title="Comment bien lire cette partie" aria-expanded={conseils} onClick={(x) => { declencheur.current = x.detail ? null : x.currentTarget; setSonsOuvert(false); setConseils(!conseils); }}><Trace d={T.ampoule} t={22} /></button>}
           <button className="ico bouton-sons" aria-label="Sons" title="Sons et ambiances" aria-expanded={sonsOuvert} onClick={(x) => { declencheur.current = x.detail ? null : x.currentTarget; preparerSon(); setConseils(false); setSonsOuvert(!sonsOuvert); }}><Icone d={r.son && r.sons.length ? I.son : I.muet} /></button>
           {!fini && <button className="ico" aria-pressed={chrono} aria-label="Mode chrono (R)" title={chrono ? "Revenir au Pomodoro (R)" : "Passer en chrono, sans limite (R)"} onClick={basculer}><Icone d={I.inverse} /></button>}
+          {!fini && (pdf || avance > 0 || s.etape > 0) && <button className="ico bouton-arret" aria-label="Arrêter ou recommencer" title="Arrêter ou recommencer" onClick={() => arret.current.showModal()}><Trace d={T.arret} t={22} /></button>}
           {(bureau || window.documentPictureInPicture) && <Bouton label="Mini-fenêtre flottante" d={I.mini} onClick={ouvrirMini} />}
           <Bouton label="Réglages" d={I.regl} onClick={() => dialogue.current.showModal()} />
           <Bouton label={plein ? "Quitter le plein écran (F)" : "Plein écran (F)"} d={plein ? I.reduit : I.plein} onClick={basculerPlein} />
@@ -871,6 +943,7 @@ function App() {
             {!fini && <button className={chrono && actif ? "second" : "principal"} onClick={jouer}>{action}</button>}
             {!fini && e.id !== "pause" && <button className="second" aria-expanded={notes} onClick={() => setNotes(!notes)}>{notes ? "Fermer la fiche" : "Noter"}</button>}
             {!fini && !(chrono && actif) && <button className="second" title="T" onClick={terminer}>{passer}</button>}
+            {!pdf && s.etape === 0 && !actif && !notes && lectures.length > 0 && <button className="second mes-lectures" onClick={() => listeLectures.current.showModal()}>Mes lectures</button>}
             {s.etape === 1 && <button className="second" onClick={() => { agir({ t: "ecarter" }); noter("etat", ""); }}>Écarter l'article</button>}
             {fini && <>
               <div className={`emporter-liste ${pdf ? "" : "seule"}`}>
@@ -925,7 +998,9 @@ function App() {
           <div className="ecoutes"><button className="ecouter" onClick={() => { dialogue.current.close(); preparerSon(); setSonsOuvert(true); }}>Choisir les sons</button></div>
           <label className="reglage"><span>Votre nom sur le PDF</span><input className="nom-pdf" value={r.lecteur} maxLength={60} onChange={(x) => regler("lecteur")(x.target.value)} /></label>
           <p>Espace : démarrer ou suspendre. T : étape suivante. N : noter. R : chrono. F : plein écran. Flèches : changer d'étape, ou de page dans l'article. Sur une sélection : H surligner, E passage clé, G garde-fou.</p>
-          <div className="pile">{pdf && <button className="ecouter" onClick={() => { dialogue.current.close(); choixArticle.current.showModal(); }}>Ouvrir un autre article</button>}
+          <div className="pile">{!fini && (pdf || avance > 0 || s.etape > 0) && <button className="ecouter" onClick={() => { dialogue.current.close(); arret.current.showModal(); }}>Arrêter ou recommencer</button>}
+          {lectures.length > 0 && <button className="ecouter" onClick={() => { dialogue.current.close(); listeLectures.current.showModal(); }}>Mes lectures ({lectures.length})</button>}
+          {pdf && <button className="ecouter" onClick={() => { dialogue.current.close(); choixArticle.current.showModal(); }}>Ouvrir un autre article</button>}
           <button className="ecouter" onClick={() => { dialogue.current.close(); setAvisOuvert(true); }}>Donner mon avis</button>
           <button className="principal" onClick={() => dialogue.current.close()}>Fermer</button></div>
           <button className="revoir" onClick={() => { dialogue.current.close(); setEcoute(false); if (actif) agir({ t: "stop" }); setAccueil(true); }}>Revoir la présentation</button>
@@ -938,14 +1013,26 @@ function App() {
       {sonsOuvert && <div className="panneau-sons" tabIndex="-1" role="dialog" aria-label="Sons et ambiances">
         <div className="sons-tete"><h2>Sons</h2><label><span>{r.son ? "Activés" : "Coupés"}</span><input type="checkbox" role="switch" checked={r.son} aria-label="Activer les sons" onChange={(x) => { preparerSon(); setEcoute(x.target.checked); regler("son")(x.target.checked); }} /></label></div>
         <div className="tuiles">{Object.entries(SONS).map(([k, x]) => { const mis = r.sons.includes(k); return <button key={k} aria-pressed={mis} onClick={() => {
+          if (k === "perso" && !monSon) return choixSon.current.click();
           preparerSon(); setEcoute(true); setR({ ...r, son: true, sons: [k] });
         }}><Icone d={x.trait} />{x.nom}</button>; })}</div>
         <p>Un seul son à la fois, pendant la lecture comme pendant les pauses, même sans lancer le minuteur.</p>
         <label className="reglage"><span>Volume</span><input type="range" min="5" max="100" step="5" value={r.volume} onChange={(x) => regler("volume")(+x.target.value)} /></label>
         {r.sons.includes("horloge") && <label className="reglage"><span>Rythme du tic-tac</span><select value={r.horloge} onChange={(x) => { preparerSon(); regler("horloge")(x.target.value); }}>{Object.entries(HORLOGES).map(([k, h]) => <option key={k} value={k}>{h.nom}</option>)}</select></label>}
+        {r.sons.includes("coran") && <><label className="reglage"><span>Sourate</span><select value={r.sourate in SOURATES ? r.sourate : 55} onChange={(x) => regler("sourate")(+x.target.value)}>{Object.entries(SOURATES).map(([k, n]) => <option key={k} value={k}>{k}. {n}</option>)}</select></label>
+          <label className="reglage"><span>Récitateur</span><select value={r.recitateur in RECITATEURS ? r.recitateur : "alafasy"} onChange={(x) => regler("recitateur")(x.target.value)}>{Object.entries(RECITATEURS).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label></>}
+        {r.sons.includes("perso") && monSon && <div className="reglage mon-son"><span>{monSon.nom}</span><button onClick={() => choixSon.current.click()}>Changer</button><button onClick={() => { setR({ ...r, sons: ["horloge"] }); setEcoute(false); poserSon(null); garderSon(null).catch(() => {}); }}>Retirer</button></div>}
+        <input ref={choixSon} type="file" accept="audio/*,.mp3,.m4a,.ogg,.opus,.wav,.flac" hidden onChange={(x) => { const f = x.target.files[0]; x.target.value = ""; preparerSon(); prendreSon(f); }} />
         <div className="ecoutes"><button className="ecouter" onClick={() => { preparerSon(); sonner([523, 784]); }}>Signal de fin</button><button className="ecouter plein" onClick={() => setSonsOuvert(false)}>Fermer</button></div>
         <details><summary>Crédits des sons</summary><p>{CREDITS}</p></details>
       </div>}
+      <dialog ref={arret} className="confirme" onClick={(x) => x.target === arret.current && arret.current.close()}><div className="boite"><h2>Que voulez-vous faire ?</h2>
+        <div className="choix-arret">
+          {e.id !== "pause" && <button onClick={() => { arret.current.close(); agir({ t: "refaire", r }); dire(`${e.nom} : le temps repart de zéro.`); }}><b>Refaire cette étape</b><small>Le temps repart de zéro. Marques et notes restent.</small></button>}
+          <button onClick={() => { arret.current.close(); setGrand(false); agir({ t: "debut", r }); dire("On repart du survol. Vos marques et vos notes sont là."); }}><b>Recommencer l'article</b><small>Retour au survol, temps remis à zéro. Marques et notes restent.</small></button>
+          <button onClick={() => { arret.current.close(); quitter(recommencer); }}><b>Quitter cet article</b><small>Il est rangé dans « Mes lectures ». Vous pourrez le reprendre.</small></button>
+        </div><div className="ecoutes"><button className="ecouter" onClick={() => arret.current.close()}>Continuer la lecture</button></div></div></dialog>
+      <Lectures boite={listeLectures} liste={lectures} etapes={[...ETAPES.map((x) => x.nom), "Terminé"]} ouvrir={rouvrir} jeter={(x) => jeter(x.id).then(() => { if (x.id === fichier.current) fichier.current = ""; relister(); }).catch(() => dire("Cette lecture n'a pas pu être supprimée."))} />
       {guide && <Guide etapes={visite} fermer={finGuide} />}
 
       <dialog ref={choixArticle} className="confirme" onClick={(x) => x.target === choixArticle.current && choixArticle.current.close()}><div className="boite"><h2>Ouvrir un article</h2>

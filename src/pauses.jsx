@@ -1,9 +1,10 @@
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { lancer } from "./scenes.js";
 
 // Trois pauses, trois ambiances : un café, une respiration, un regard au loin
 export const DECORS = [
   { id: "cafe", nom: "Café", fond: "#FFC79E", sombre: "#4A1A2C", but: "Servez-vous à boire et quittez l'écran des yeux." },
-  { id: "souffle", nom: "Respirer", fond: "#2C1F6B", sombre: "#1D1145", but: "Suivez le soleil : inspirez quand il grandit, expirez quand il rétrécit." },
+  { id: "souffle", nom: "Respirer", fond: "#2C1F6B", sombre: "#1D1145", but: "Suivez la lumière : inspirez quand elle grandit, expirez quand elle rétrécit." },
   { id: "loin", nom: "Au loin", fond: "#8FE3DA", sombre: "#0E3B43", but: "Levez-vous et laissez vos yeux se poser au loin." },
 ];
 
@@ -76,6 +77,15 @@ function Loin({ avance }) {
     </Sujet></>;
 }
 
+// La scène réaliste remplace le dessin dès qu'elle est prête. Sans carte graphique ou avec les mouvements réduits, le dessin reste.
 export default function Decor({ id, avance }) {
-  return <div className={`horizon decor-${id}`} aria-hidden="true">{id === "cafe" ? <Cafe avance={avance} /> : id === "souffle" ? <Souffle /> : <Loin avance={avance} />}</div>;
+  const toile = useRef(null), ou = useRef(avance), [reel, setReel] = useState(false); ou.current = avance;
+  useEffect(() => {
+    if (matchMedia("(prefers-reduced-motion:reduce)").matches) return;
+    let stop; try { stop = lancer(toile.current, id, () => ou.current, () => setReel(true)); } catch (e) { console.warn(e); }
+    return () => stop?.();
+  }, []);
+  return <div className={`horizon decor-${id} ${reel ? "reel" : ""}`} aria-hidden="true">
+    {!reel && (id === "cafe" ? <Cafe avance={avance} /> : id === "souffle" ? <Souffle /> : <Loin avance={avance} />)}
+    <canvas ref={toile} />{reel && <div className="voile" />}{reel && id === "souffle" && <p className="consigne"><span>Inspirez</span><span>Expirez</span></p>}</div>;
 }

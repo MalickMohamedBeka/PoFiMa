@@ -41,7 +41,9 @@ Le programme arrive dans `windows/sortie/PoFiMa`. Avec [NSIS](https://nsis.sourc
 | `src/accueil.jsx` | Présentation du premier lancement |
 | `src/lecture.jsx`, `src/lecteur.js` | Lecture du PDF, marques, article annoté |
 | `src/trouver-article.mjs` | Recherche du PDF en accès libre |
-| `src/pauses.jsx`, `src/ambiances.js` | Pauses illustrées, sons |
+| `src/pauses.jsx`, `src/scenes.js` | Pauses : scènes réalistes calculées par la carte graphique, dessins en secours |
+| `src/ambiances.js`, `src/flux.js` | Ambiances, récitations, son personnel |
+| `src/lectures.jsx` | « Mes lectures » : articles rangés sur l'appareil |
 | `src/conseils.jsx`, `src/guide.jsx` | Conseils de lecture, visite guidée |
 | `src/fiche-pdf.js` | Mise en page de la fiche |
 | `src/marque.js` | Nom, logo, couleurs |
@@ -54,6 +56,7 @@ Le programme arrive dans `windows/sortie/PoFiMa`. Avec [NSIS](https://nsis.sourc
 - Ambiances (raccourcies et adaptées) : pluie, alex36917 ; orage, digifishmusic ; vagues, Luftrum, [Freesound](https://freesound.org), CC BY ; ruisseau, gluckose ; forêt, kvgarlic ; vent, felix.blume, CC0 ; feu, ezwa ; nuit, Lisa Redfern ; café, stephan, [SoundBible](https://soundbible.com), domaine public. Sélection du projet [Blanket](https://github.com/rafaelmardojai/blanket)
 - Piano : Salamander Grand Piano V3, Alexander Holm, CC BY 3.0
 - Lecture et écriture des PDF : PDF.js (Apache 2.0) et pdf-lib (MIT)
+- Récitations du Coran : Mishary Alafasy et Abdul Basit Abdus Samad, lues depuis [Islamic Network](https://alquran.cloud) pour un usage personnel et éducatif. Les enregistrements restent la propriété des récitateurs
 - Polices : Archivo et IBM Plex Sans, SIL Open Font License
 - Références : [Crossref](https://www.crossref.org), interrogé seulement quand on cherche une référence ; accès libre : [OpenAlex](https://openalex.org)
 - Conseils de lecture inspirés de S. Keshav, « How to Read a Paper », 2007
