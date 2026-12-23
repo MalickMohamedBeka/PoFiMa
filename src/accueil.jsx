@@ -10,9 +10,9 @@ export function Logo({ page = "currentColor", anime }) {
 }
 
 const DEMO = [
-  { id: "p1", etape: 0, fond: "#1B4B8F", nom: "Survoler", texte: "Titre, résumé, conclusion. L'article mérite-t-il la suite ?" },
-  { id: "p2", etape: 2, fond: "#14574A", nom: "Lire", texte: "Le corps du texte et les figures. Que montrent les données ?" },
-  { id: "p3", etape: 4, fond: "#6B2145", nom: "Critiquer", texte: "Les limites et les biais. Qu'est-ce que j'en garde ?" },
+  { id: "p1", etape: 0, fond: "#1B4B8F", nom: "Survoler", texte: "Titre, résumé, conclusion. L'article mérite-t-il la suite ?" },
+  { id: "p2", etape: 2, fond: "#14574A", nom: "Lire", texte: "Le corps du texte et les figures. Que montrent les données ?" },
+  { id: "p3", etape: 4, fond: "#6B2145", nom: "Critiquer", texte: "Les limites et les biais. Qu'est-ce que j'en garde ?" },
 ];
 const FIXE = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -32,7 +32,7 @@ export default function Accueil({ Article, r, regler, Compteur, fermer }) {
       if (/INPUT/.test(e.target.tagName)) return;
       if (e.key === "ArrowRight") setI((x) => Math.min(3, x + 1));
       if (e.key === "ArrowLeft") setI((x) => Math.max(0, x - 1));
-      if (e.key === "Escape") fermer();
+      if (e.key === "Escape") fermer(true);
     };
     addEventListener("keydown", k); return () => removeEventListener("keydown", k);
   }, [fermer]);
@@ -44,16 +44,16 @@ export default function Accueil({ Article, r, regler, Compteur, fermer }) {
 
   return (
     <div className={`accueil ecran${i}`} style={{ background: fond }} role="dialog" aria-modal="true" aria-label={`Présentation de ${NOM}`}>
-      <div className="accueil-tete"><span className="marque">{i > 0 && <><Logo page="#fff" />{NOM}</>}</span>{i < 3 && <button className="lien" onClick={fermer}>Passer</button>}</div>
+      <div className="accueil-tete"><span className="marque">{i > 0 && <><Logo page="#fff" />{NOM}</>}</span>{i < 3 && <button className="lien" onClick={() => fermer(true)}>Passer</button>}</div>
       <div className="accueil-corps" key={i}>
         {i === 0 && <>
-          <div className="accueil-texte"><h1 ref={titre} tabIndex="-1">{NOM}</h1><p>Lisez vos articles en trois phases, au bon rythme, et repartez avec une fiche de lecture.</p></div>
+          <div className="accueil-texte"><h1 ref={titre} tabIndex="-1">{NOM}</h1><p>Ouvrez votre article, lisez-le en trois phases, marquez l'essentiel et repartez avec votre fiche.</p></div>
           <div className="accueil-scene grand-logo"><Logo page="#fff" anime /></div>
         </>}
         {i === 1 && <>
           <div className="accueil-texte"><h1 ref={titre} tabIndex="-1">Un article, trois phases</h1>
             <ol className="trois">{DEMO.map((d, k) => <li key={d.id} className={`${d.id} ${k === n ? "ici" : ""}`}><b>{d.nom}</b><span>{d.texte}</span></li>)}</ol>
-            <p className="menu">Une pause sépare chaque phase. Si l'article n'en vaut pas la peine, écartez-le.</p></div>
+            <p className="precision">Une pause sépare chaque phase. Si l'article n'en vaut pas la peine, écartez-le.</p></div>
           <div className={`accueil-scene ${demo.id}`}><Article etape={demo.etape} avance={avance} /></div>
         </>}
         {i === 2 && <>
@@ -62,14 +62,14 @@ export default function Accueil({ Article, r, regler, Compteur, fermer }) {
               <div><strong>{mmss(bas)}</strong><b>Pomodoro</b><span>Le temps descend, la pause arrive seule.</span></div>
               <div><strong>{mmss(haut)}</strong><b>Chrono</b><span>Le temps monte. « Terminé » passe à la suite.</span></div>
             </div>
-            <p className="menu">Vous pouvez passer de l'un à l'autre en pleine phase. Le bouton « Noter » remplit la fiche au fil de la lecture.</p></div>
+            <p className="precision">Vous pouvez passer de l'un à l'autre en pleine phase. Chaque phrase surlignée peut rejoindre la fiche, avec son numéro de page.</p></div>
           <div className="accueil-scene"><Fiche /></div>
         </>}
         {i === 3 && <div className="accueil-texte reglages"><h1 ref={titre} tabIndex="-1">Réglez, puis lisez</h1>
           <div className="boite">
             <label className="reglage"><span>Votre nom sur les fiches</span><input id="accueil-nom" className="nom-pdf" autoComplete="name" value={r.lecteur} maxLength={60} onChange={(x) => regler("lecteur")(x.target.value)} /></label>
             {[["p1", "Survoler", 99], ["p2", "Lire", 99], ["p3", "Critiquer", 99], ["pause", "Pauses", 30]].map(([k, nom, max]) => <Compteur key={k} label={nom} v={r[k]} max={max} set={regler(k)} />)}
-            <p>Tout reste modifiable dans les réglages. Vos notes restent sur cet appareil.</p>
+            <p>Tout reste modifiable dans les réglages. Vos articles et vos notes restent sur cet appareil.</p>
           </div></div>}
       </div>
       <div className="accueil-pied">

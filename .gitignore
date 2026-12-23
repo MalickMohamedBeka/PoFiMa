@@ -1,6 +1,9 @@
 node_modules/
 dist/
 windows/app/index.html
+windows/app/lecteur.js
+windows/app/sons/
+windows/app/trouver-article.mjs
 windows/sortie/
 windows/installation/
 .wrangler/

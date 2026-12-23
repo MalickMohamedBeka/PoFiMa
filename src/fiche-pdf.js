@@ -1,6 +1,7 @@
 // Fiche de lecture en PDF (A4), fabriquée sur l'appareil, sans serveur
 import { jsPDF } from "jspdf";
 import { CERCLE, NOM, point } from "./marque.js";
+import { MARQUEURS, TEINTES_SECTION, teinte, trait } from "./marqueurs.js";
 import NORMAL from "./plex-400Regular.b64";
 import GRAS from "./plex-700Bold.b64";
 
@@ -8,16 +9,40 @@ const MARINE = [30, 43, 61], CORAIL = [253, 80, 81], ENCRE = [22, 26, 40], GRIS 
 const FEUTRE = { p1: [255, 217, 59], p2: [140, 235, 192], p3: [255, 156, 192] };
 const G = 20, L = 170, BAS = 277; // marge gauche, largeur utile, limite basse, en mm
 
-// La police couvre le français, le grec et les signes mathématiques courants
-const HORS = /[^\n\x20-\x7e\xa0-\u017f\u0218-\u021b\u0370-\u03ff\u2010-\u2027\u202f-\u203a\u2070-\u209c\u20ac\u2122\u2190-\u2193\u2202-\u222b\u2248\u2260-\u2265]/gu;
-const net = (t) => String(t || "").normalize("NFC").replace(/\r/g, "").replace(/\t/g, " ").replace(/⁻/g, "-").replace(/[\u202f\u00a0]/g, " ").replace(HORS, "?").trim();
+// Signes présents dans la police : français, grec, signes mathématiques courants. Les autres sont remplacés par un équivalent
+const HORS = /[^\n\x20-\x7e\xa0-\u017f\u0218-\u021b\u037e\u0384-\u03ce\u1e9e\u2010-\u2015\u2018-\u201a\u201c-\u201e\u2020-\u2022\u2026\u202f-\u2030\u2032-\u2033\u2039-\u203a\u2070\u2074-\u2079\u2080-\u2089\u20ac\u2116\u2122\u2190-\u2193\u2202\u2206\u220f\u2211-\u2212\u2215\u2219-\u221a\u221e\u222b\u2248\u2260\u2264-\u2265]+/gu, VOISINS = { "\u207b": "-", "\u2217": "*", "\u223c": "~", "\u22c5": "·", "\u2a7d": "≤", "\u2a7e": "≥", "\u226a": "<<", "\u226b": ">>", "\u2016": "||", "\u2225": "||", "\u2219": "·", "\u27e8": "<", "\u27e9": ">" };
+const proche = (c) => { if (/\p{Cf}|\p{Cc}|\p{Variation_Selector}/u.test(c)) return ""; const k = VOISINS[c] || c.normalize("NFKD").replace(/\p{M}/gu, "").normalize("NFC"); return k.search(HORS) < 0 ? k : "\0"; };
+const net = (t) => String(t || "").normalize("NFC").replace(/\r/g, "").replace(/\xad/g, "").replace(/\t/g, " ").replace(/[\u202f\u00a0]/g, " ").replace(HORS, (g) => [...g].map(proche).join("").replace(/\0+/g, "?")).trim();
 const enClair = (ms) => { const t = Math.round(ms / 1000), m = Math.floor(t / 60); return m ? `${m} min${t % 60 ? ` ${String(t % 60).padStart(2, "0")} s` : ""}` : `${t} s`; };
 
-export function creerPdf({ titre, fiche, etat, temps, debut, lecteur, prevu, signature, phases, sections }) {
-  const doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
+const hexa = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+// Feuille commune à la fiche et aux notes : polices, bandeau, pied
+function papier(format) {
+  const doc = new jsPDF({ unit: "mm", format, compress: true });
   for (const [nom, b, s] of [["n.ttf", NORMAL, "normal"], ["g.ttf", GRAS, "bold"]]) { doc.addFileToVFS(nom, b); doc.addFont(nom, "Plex", s); }
   const police = (taille, gras, c = ENCRE) => { doc.setFont("Plex", gras ? "bold" : "normal"); doc.setFontSize(taille); doc.setTextColor(...c); };
   const pas = (taille, inter = 1.4) => taille * 0.3528 * inter;
+  const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
+  // Logo : la page puis le cercle du minuteur
+  const logo = (gx, gy, e, encre) => {
+    const X = (v) => gx + (v - 256) * e, Y = (v) => gy + (v - 240) * e, v = (x, y) => [x * e, y * e];
+    doc.setLineCap("round"); doc.setLineJoin("round"); doc.setLineWidth(39 * e); doc.setDrawColor(...encre);
+    doc.lines([v(0, -90.3), [...v(-78.5, -53), ...v(-160.5, -88.4), ...v(-271, -88.4)], v(0, 328.6), [...v(105.6, 0), ...v(194.1, 34.1), ...v(271, 88.2)], v(0, -97.5)], X(544), Y(528.7));
+    const pts = Array.from({ length: 73 }, (_, k) => point(CERCLE.de - ((CERCLE.de + 360 - CERCLE.a) * k) / 72));
+    doc.setDrawColor(...CORAIL); doc.lines(pts.slice(1).map((q, k) => v(q[0] - pts[k][0], q[1] - pts[k][1])), X(pts[0][0]), Y(pts[0][1]));
+    doc.setLineCap("butt");
+  };
+  const entete = (nom, droite) => {
+    doc.setFillColor(...MARINE); doc.rect(0, 0, W, 17, "F"); logo(G, 3.4, 0.0185, [255, 255, 255]);
+    police(11, true, [255, 255, 255]); doc.text(nom, G + 13, 10.8);
+    if (droite) { police(9.5, false, [255, 255, 255]); doc.text(droite, W - G, 10.8, { align: "right" }); }
+  };
+  const pied = () => { logo(G, 284.4, 0.0085, MARINE); police(8.5, false, GRIS); doc.text(NOM, G + 5.6, 288); doc.link(G - 1, 283.5, 20, 6, { url: "https://pofima.pages.dev" }); };
+  return { doc, police, pas, entete, pied, W, H };
+}
+
+export function creerPdf({ titre, fiche, etat, temps, debut, lecteur, prevu, phases, sections, marques = [], marqueurs = {} }) {
+  const { doc, police, pas, entete, pied } = papier("a4");
   const d = new Date(debut || Date.now()), nomTitre = net(titre) || "Sans titre";
   const date = d.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
   doc.setProperties({ title: `Fiche de lecture : ${nomTitre}`, author: net(lecteur), subject: "Fiche de lecture", creator: NOM });
@@ -28,18 +53,7 @@ export function creerPdf({ titre, fiche, etat, temps, debut, lecteur, prevu, sig
     for (const l of doc.splitTextToSize(t, w)) { place(pas(taille, inter)); police(taille, gras, c); y += pas(taille, inter); doc.text(l, x, y - pas(taille, inter) * 0.28); }
   };
 
-  // En-tête
-  doc.setFillColor(...MARINE); doc.rect(0, 0, 210, 17, "F");
-  // Logo : la page puis le cercle du minuteur
-  const e = 0.0185, X = (v) => G + (v - 256) * e, Y = (v) => 3.4 + (v - 240) * e;
-  doc.setLineCap("round"); doc.setLineJoin("round"); doc.setLineWidth(0.72); doc.setDrawColor(255, 255, 255);
-  const v = (x, y) => [x * e, y * e];
-  doc.lines([v(0, -90.3), [...v(-78.5, -53), ...v(-160.5, -88.4), ...v(-271, -88.4)], v(0, 328.6), [...v(105.6, 0), ...v(194.1, 34.1), ...v(271, 88.2)], v(0, -97.5)], X(544), Y(528.7));
-  const pts = Array.from({ length: 73 }, (_, k) => point(CERCLE.de - ((CERCLE.de + 360 - CERCLE.a) * k) / 72));
-  doc.setDrawColor(...CORAIL); doc.lines(pts.slice(1).map((q, k) => v(q[0] - pts[k][0], q[1] - pts[k][1])), X(pts[0][0]), Y(pts[0][1]));
-  doc.setLineCap("butt");
-  police(11, true, [255, 255, 255]); doc.text("Fiche de lecture", G + 13, 10.8);
-  police(9.5, false, [255, 255, 255]); doc.text([net(lecteur), date].filter(Boolean).join("  |  "), G + L, 10.8, { align: "right" });
+  entete("Fiche de lecture", [net(lecteur), date].filter(Boolean).join("  |  "));
 
   // Référence
   y = 26; bloc(nomTitre, nomTitre.length > 110 ? 16 : 20, true, ENCRE, G, L, 1.22);
@@ -78,13 +92,34 @@ export function creerPdf({ titre, fiche, etat, temps, debut, lecteur, prevu, sig
     }
   }
 
+  // Un passage de l'article : citation, page, puis note personnelle
+  const citer = (m, c) => {
+    let t = net(m.texte); if (t.length > 420) t = t.slice(0, 420).replace(/\s+\S*$/, "") + "…";
+    const y0 = y, n0 = doc.getNumberOfPages();
+    bloc(`${t ? `« ${t} »` : m.rects.length ? "Zone marquée" : "Repère"} (p. ${m.page})`, 10, false, ENCRE, G + 6, L - 6, 1.45);
+    if (net(m.note)) bloc(net(m.note), 10, true, ENCRE, G + 6, L - 6, 1.45);
+    if (c && doc.getNumberOfPages() === n0) { doc.setFillColor(...c); doc.circle(G + 2, y0 + 2.7, 1, "F"); }
+  };
+
   // Synthèse
   for (const s of sections) {
-    const t = net(fiche[s.cle]); if (!t) continue;
+    const t = net(fiche[s.cle]), cites = marques.filter((m) => m.section === s.cle).sort((a, b) => a.page - b.page); if (!t && !cites.length) continue;
     y += 7; place(7 + pas(10.5, 1.5) * 2);
-    police(12.5, true); doc.setFillColor(...FEUTRE[s.phase]);
-    doc.rect(G, y + 2.6, doc.getTextWidth(s.nom) + 3, 3.2, "F"); doc.text(s.nom, G + 1.5, y + 5); y += 8;
-    bloc(t, 10.5, false, ENCRE, G, L, 1.5);
+    police(12.5, true); const { fond, trait } = TEINTES_SECTION[s.cle], large = doc.getTextWidth(s.nom) + 3;
+    doc.setFillColor(...hexa(fond)); doc.rect(G, y + 0.6, large, 6, "F"); doc.setFillColor(...hexa(trait)); doc.rect(G, y + 6.6, large, 0.6, "F"); doc.text(s.nom, G + 1.5, y + 5); y += 9;
+    if (t) bloc(t, 10.5, false, ENCRE, G, L, 1.5);
+    cites.forEach((m, i) => { y += i || t ? 2 : 0; citer(m, hexa(trait)); });
+  }
+  // Points marqués dans l'article, regroupés par marqueur
+  const points = marques.filter((m) => m.marque && !m.section).sort((a, b) => a.page - b.page);
+  if (points.length) {
+    y += 8; place(24); police(12.5, true); doc.text("Points marqués", G, y + 5); y += 7;
+    for (const [cle, k] of Object.entries(marqueurs)) {
+      const l = points.filter((m) => m.marque === cle); if (!l.length) continue;
+      y += 3; place(16); doc.setFillColor(...hexa(k.couleur)); doc.setDrawColor(...MARINE); doc.setLineWidth(0.25); doc.circle(G + 1.8, y + 2.6, 1.6, "FD");
+      police(10.5, true); doc.text(k.nom, G + 6, y + 3.8); y += 6;
+      l.forEach((m) => { citer(m, null); y += 1.2; });
+    }
   }
   if (net(fiche.mots)) { y += 6; place(6); bloc(`Mots-clés : ${net(fiche.mots)}`, 10, false, GRIS); }
 
@@ -110,6 +145,68 @@ export function creerPdf({ titre, fiche, etat, temps, debut, lecteur, prevu, sig
   }
 
   const n = doc.getNumberOfPages();
-  for (let i = 1; i <= n; i++) { doc.setPage(i); police(8.5, false, GRIS); doc.text(signature, G, 288); doc.text(`${i} / ${n}`, G + L, 288, { align: "right" }); }
+  for (let i = 1; i <= n; i++) { doc.setPage(i); pied(); police(8.5, false, GRIS); doc.text(`${i} / ${n}`, G + L, 288, { align: "right" }); }
   return new Uint8Array(doc.output("arraybuffer"));
+}
+
+/* ---------- Pages ajoutées à la fin de l'article annoté : les notes en clair, puis la légende ---------- */
+const manque = (t) => [...t].some((c) => c.search(HORS) >= 0 && proche(c) === "\0");
+// Écritures absentes de la police (arabe, émojis…) : dessinées par le navigateur, avec ses propres polices
+function peindre(t, taille, large) {
+  const k = 4, px = taille * k, toile = document.createElement("canvas"), x = toile.getContext("2d"), police = `${px}px "Segoe UI", system-ui, sans-serif`, max = Math.floor((large / 0.3528) * k), lignes = [];
+  x.font = police;
+  for (const p of t.split("\n")) { let l = ""; for (const mot of p.split(/\s+/)) { const q = l ? `${l} ${mot}` : mot; if (l && x.measureText(q).width > max) { lignes.push(l); l = mot; } else l = q; } lignes.push(l); }
+  const rtl = /^[^\p{L}]*[\u0590-\u08ff\ufb1d-\ufefc]/u.test(t);
+  return lignes.map((l) => {
+    toile.width = max; toile.height = Math.ceil(px * 1.5); x.font = police; x.fillStyle = `rgb(${ENCRE})`; x.direction = rtl ? "rtl" : "ltr"; x.textAlign = "start"; x.fillText(l, rtl ? max : 0, px * 1.1, max);
+    return toile.toDataURL("image/png");
+  });
+}
+// notes : marques annotées, dans l'ordre de leurs numéros. Rend les octets et, pour chaque note, sa page, sa hauteur et le cadre de son lien (mm)
+export function creerNotes({ marques, notes, sections, format }) {
+  const cles = sections.filter((s) => marques.some((m) => m.section === s.cle)), poses = Object.keys(MARQUEURS).filter((k) => marques.some((m) => m.marque === k));
+  if (!notes.length && !cles.length && !poses.length) return null;
+  const { doc, police, pas, entete, W, H } = papier(format), D = G + 9, large = W - D - G, places = [];
+  entete("Notes de lecture");
+  let y = 26; const place = (h) => { if (y + h > H - 20) { doc.addPage(); y = 22; } };
+  notes.forEach((m, i) => {
+    const nom = [sections.find((s) => s.cle === m.section)?.nom, m.marque && MARQUEURS[m.marque].nom].filter(Boolean).join(", ") || (m.texte ? "Surligné" : "Zone marquée"), p = `p. ${m.page}`;
+    place(20); doc.setFillColor(...MARINE); doc.circle(G + 2.6, y + 2.6, 2.6, "F");
+    police(i > 98 ? 6 : 8.5, true, [255, 255, 255]); doc.text(String(i + 1), G + 2.6, y + 2.7, { align: "center", baseline: "middle" });
+    police(11, true); doc.text(nom, D, y + 4); police(10.5, true, BLEU); doc.text(p, W - G, y + 4, { align: "right" });
+    const l = doc.getTextWidth(p); places.push({ page: doc.getNumberOfPages(), y, lien: [W - G - l - 1, y, l + 2, 6] }); y += 7.5;
+    const court = (t) => (t.length > 220 ? t.slice(0, 220).replace(/\s+\S*$/, "") + "…" : t), t = court(net(m.texte));
+    if (manque(m.texte || "") && typeof document !== "undefined") { for (const img of peindre(court(m.texte), 9.5, large - 3)) {
+      place(5.4); doc.setFillColor(...hexa(teinte(m))); doc.rect(D, y, large, 4.7, "F");
+      if (trait(m)) { doc.setFillColor(...hexa(trait(m))); doc.rect(D, y + 4.2, large, 0.5, "F"); }
+      doc.addImage(img, "PNG", D + 1.5, y - 0.2, large - 3, 9.5 * 1.5 * 0.3528, undefined, "FAST"); y += 5.4;
+    } y += 1; }
+    else if (t) { police(9.5, false); for (const q of doc.splitTextToSize(t, large - 3)) {
+      place(5.4); police(9.5, false); const w = doc.getTextWidth(q) + 3; doc.setFillColor(...hexa(teinte(m))); doc.rect(D, y, w, 4.7, "F");
+      if (trait(m)) { doc.setFillColor(...hexa(trait(m))); doc.rect(D, y + 4.2, w, 0.5, "F"); }
+      doc.text(q, D + 1.5, y + 3.4); y += 5.4;
+    } y += 1; }
+    const h = pas(10.5, 1.45), note = m.note.trim();
+    if (manque(note) && typeof document !== "undefined") for (const img of peindre(note, 10.5, large)) { place(h); doc.addImage(img, "PNG", D, y, large, 10.5 * 1.5 * 0.3528, undefined, "FAST"); y += h; }
+    else { police(10.5, false); for (const q of doc.splitTextToSize(net(note), large)) { place(h); police(10.5, false); doc.text(q, D, y + h * 0.72); y += h; } }
+    y += 6;
+  });
+  // Légende : seulement ce qui a servi
+  if (cles.length + poses.length) {
+    const colonne = (W - 2 * G) / 2, n = Math.ceil(cles.length / 2) + Math.ceil(poses.length / 2);
+    place(12 + n * 6.5); if (notes.length) { doc.setDrawColor(221, 226, 232); doc.setLineWidth(0.2); doc.line(G, y, W - G, y); y += 4; }
+    police(9.5, true, GRIS); doc.text("Légende", G, y + 3.5); y += 7;
+    const ranger = (l, dessin) => l.forEach((k, i) => { const x = G + (i % 2) * colonne; dessin(k, x); police(9.5, false); doc.text(k.nom || MARQUEURS[k].nom, x + 9, y + 3.6); if (i % 2 || i === l.length - 1) y += 6.5; });
+    ranger(cles, (s, x) => { const { fond, trait: c } = TEINTES_SECTION[s.cle]; doc.setFillColor(...hexa(fond)); doc.rect(x, y, 6, 4.6, "F"); doc.setFillColor(...hexa(c)); doc.rect(x, y + 4.1, 6, 0.6, "F"); });
+    ranger(poses, (k, x) => {
+      const m = MARQUEURS[k], e = 5 / 24, tracer = (d) => { let v = 0; for (const [, o, q] of d.matchAll(/([MLHCZ])([^MLHCZ]*)/g)) {
+        const c = (q.match(/-?[\d.]+/g) || []).map(Number);
+        if (o === "Z") doc.close(); else if (o === "H") doc.lineTo(x + 0.5 + c[0] * e, y + v * e);
+        else { v = c[c.length - 1]; doc[{ M: "moveTo", L: "lineTo", C: "curveTo" }[o]](...c.map((z, i) => (i % 2 ? y : x + 0.5) + z * e)); }
+      } };
+      doc.setDrawColor(...MARINE); doc.setFillColor(...hexa(m.couleur)); doc.setLineCap("round"); doc.setLineJoin("round"); doc.setLineWidth(1.5 * e); tracer(m.forme); doc.fillStroke();
+      if (m.trait) { doc.setLineWidth(2.2 * e); tracer(m.trait); doc.stroke(); } if (m.plein) { doc.setFillColor(...MARINE); tracer(m.plein); doc.fill(); }
+    });
+  }
+  return { octets: new Uint8Array(doc.output("arraybuffer")), places };
 }

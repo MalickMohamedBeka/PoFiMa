@@ -2,15 +2,22 @@ import React, { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { createPortal } from "react-dom";
 import TICS from "./tics.b64";
-import { creerPdf } from "./fiche-pdf.js";
+import { creerNotes, creerPdf } from "./fiche-pdf.js";
 import { MARINE, NOM, SIGNATURE } from "./marque.js";
 import Accueil, { Logo } from "./accueil.jsx";
+import Lecture, { Marques, Marqueur, Trace, T, chargerMoteur, garderPdf, oublierPdf, relirePdf } from "./lecture.jsx";
+import { MARQUEURS, TEINTES_SECTION, teinte, trait } from "./marqueurs.js";
+import Avis from "./avis.jsx";
+import Guide from "./guide.jsx";
+import Conseils from "./conseils.jsx";
+import Decor, { DECORS } from "./pauses.jsx";
+import { CREDITS, SONS, jouerSons, ticSons } from "./ambiances.js";
 
 /* ---------- Contenu ---------- */
 const PHASES = [
-  { id: "p1", nom: "Survoler", but: "Titre, résumé, introduction, intertitres, conclusion. Rien d'autre.", question: "Mérite-t-il une lecture complète ?" },
-  { id: "p2", nom: "Lire", but: "Le corps du texte, les figures et les tableaux. Laissez les détails de preuve.", question: "Que démontrent vraiment les données ?" },
-  { id: "p3", nom: "Critiquer", but: "Les hypothèses, les biais, ce que les auteurs ne disent pas.", question: "Qu'est-ce que j'en garde pour la thèse ?" },
+  { id: "p1", nom: "Survoler", but: "Titre, résumé, introduction, intertitres, conclusion. Rien d'autre.", question: "Mérite-t-il une lecture complète ?" },
+  { id: "p2", nom: "Lire", but: "Le corps du texte, les figures et les tableaux. Laissez les détails de preuve.", question: "Que démontrent vraiment les données ?" },
+  { id: "p3", nom: "Critiquer", but: "Les hypothèses, les biais, ce que les auteurs ne disent pas.", question: "Qu'est-ce que j'en garde pour la thèse ?" },
 ];
 const PAUSES = [
   { id: "pause", nom: "Pause", but: "Levez-vous et regardez au loin.", question: "S'il ne vaut pas une lecture complète, écartez-le." },
@@ -20,16 +27,45 @@ const ETAPES = [PHASES[0], PAUSES[0], PHASES[1], PAUSES[1], PHASES[2]];
 const FIN = ETAPES.length;
 const TEINTES = {
   p1: ["#1B4B8F", "#113463"], p2: ["#14574A", "#0C3B32"], p3: ["#6B2145", "#48142E"],
-  pause: ["#C9DCE3", "#1F4747"], fin: [MARINE, "#141E2C"],
+  fin: [MARINE, "#141E2C"],
 };
-const DEFAUT = { p1: 10, p2: 25, p3: 15, pause: 5, son: true, pausePlein: true, lecteur: "", tictac: true, horloge: "classique", volume: 70, plein: true, auto: true };
+const DEFAUT = { p1: 10, p2: 25, p3: 15, pause: 5, decors: [0, 1], son: true, pausePlein: true, lecteur: "", sons: ["horloge"], horloge: "classique", volume: 70, plein: true, auto: true };
 const CLE = "pomodoro-lecture-v1";
 
-const lire = () => { try { return JSON.parse(localStorage.getItem(CLE)) || {}; } catch { return {}; } };
 const ecrire = (o) => { try { localStorage.setItem(CLE, JSON.stringify(o)); } catch {} };
 const minutes = (i, r) => (ETAPES[i] ? r[ETAPES[i].id] : 0);
 const duree = (i, r) => minutes(i, r) * 60000;
 const borne = (v, a, b) => Math.min(b, Math.max(a, v));
+// Une mémoire abîmée ou ancienne ne doit jamais bloquer l'ouverture : on garde ce qui est valable, le reste repart à neuf
+const objet = (x) => (x && typeof x === "object" && !Array.isArray(x) ? x : {});
+const chaine = (x) => (typeof x === "string" || typeof x === "number" ? String(x) : "");
+const nombre = (x, a, b, d) => (Number.isFinite(x) ? borne(x, a, b) : d);
+const suite = (x, n) => Array.isArray(x) && x.length === n && x.every(Number.isFinite);
+function marqueSaine(m) {
+  const { id, page } = objet(m), rects = (Array.isArray(m?.rects) ? m.rects : []).filter((r) => suite(r, 5)), marque = Object.hasOwn(MARQUEURS, m?.marque) && suite(m.point, 2) ? m.marque : "";
+  if (!id || !(page >= 1) || (!rects.length && !marque)) return [];
+  return [{ ...m, id: String(id), rects, marque, texte: chaine(m.texte), note: chaine(m.note), section: SECTIONS.some((x) => x.cle === m.section) ? m.section : "", phase: PHASES.some((x) => x.id === m.phase) ? m.phase : "p1", couleur: /^#[\da-f]{6}$/i.test(m.couleur) ? m.couleur : undefined }];
+}
+function lire() {
+  let g; try { g = objet(JSON.parse(localStorage.getItem(CLE))); } catch { return {}; }
+  if (g.r) {
+    const r = { ...g.r }; g.r = r;
+    for (const [k, d] of Object.entries(DEFAUT)) if (k in r) {
+      if (typeof d === "number") r[k] = Math.round(nombre(r[k], k === "volume" ? 0 : 1, { volume: 100, pause: 30 }[k] || 99, d));
+      else if (typeof d === "boolean" ? typeof r[k] !== "boolean" : typeof d === "string" && typeof r[k] !== "string") r[k] = d;
+    }
+    if (r.sons && !Array.isArray(r.sons)) r.sons = DEFAUT.sons;
+    if (!suite(r.decors, 2) || r.decors.some((k) => k < 0 || k % 1)) r.decors = DEFAUT.decors;
+  }
+  const t = objet(g.temps), f = objet(g.fiche), a = objet(g.aSauver), v = objet(g.retour), juste = Number.isInteger(g.etape) && g.etape >= 0 && g.etape <= FIN, etape = juste ? g.etape : 0;
+  const total = duree(etape, { ...DEFAUT, ...g.r });
+  return {
+    ...g, etape, reste: juste ? nombre(g.reste, g.chrono ? -Infinity : 0, total, total) : total, temps: Object.fromEntries(Object.keys(NEUF).map((k) => [k, nombre(t[k], 0, Infinity, 0)])),
+    debut: nombre(g.debut, 0, Date.now(), null), titre: chaine(g.titre), article: chaine(g.article), marques: (Array.isArray(g.marques) ? g.marques : []).flatMap(marqueSaine), position: suite(g.position, 2) ? g.position : undefined,
+    fiche: { ...VIDE, ...Object.fromEntries(Object.keys(VIDE).map((k) => [k, chaine(f[k])])), note: Math.round(nombre(f.note, 0, 5, 0)), type: TYPES.includes(f.type) ? f.type : VIDE.type, etat: ETATS.includes(f.etat) ? f.etat : "" },
+    aSauver: { fiche: !!a.fiche, pdf: !!a.pdf }, retour: { n: nombre(v.n, 0, 1e6, 0), ...(Number.isFinite(v.seuil) && { seuil: v.seuil }), ...(v.fini && { fini: true }) },
+  };
+}
 
 /* ---------- Minuteur : calé sur l'horloge, donc sans dérive ---------- */
 const NEUF = { p1: 0, p2: 0, p3: 0, pause: 0 };
@@ -49,8 +85,9 @@ function reducteur(s0, a) {
     case "jouer": return s.etape === FIN ? s : { ...s, fin: Date.now() + s.reste, depuis: Date.now(), debut: s.debut || Date.now() };
     case "stop": return s.fin ? { ...s, reste: s.chrono ? s.fin - Date.now() : Math.max(0, s.fin - Date.now()), fin: null } : s;
     case "ecarter": return { ...s, etape: FIN, reste: 0, fin: null, ecarte: true };
-    case "aller": return { ...s, ecarte: false, depuis: Date.now(), etape: a.i, reste: duree(a.i, a.r), fin: s.fin && a.i < FIN ? Date.now() + duree(a.i, a.r) : null };
+    case "aller": return { ...s, ecarte: s.ecarte && a.i === FIN, depuis: Date.now(), etape: a.i, reste: duree(a.i, a.r), fin: s.fin && a.i < FIN ? Date.now() + duree(a.i, a.r) : null };
     case "zero": return { ...s, temps: NEUF, debut: null, ecarte: false, chrono: false, etape: 0, reste: duree(0, a.r), fin: null };
+    case "remettre": return { ...a.s, fin: null, cloche: s.cloche }; // après la visite guidée
     // Une durée modifiée s'applique tout de suite, même à une phase entamée :
     // on garde le temps déjà écoulé, et si la nouvelle durée est dépassée, la phase repart à neuf.
     case "regler": {
@@ -80,7 +117,7 @@ function reducteur(s0, a) {
 }
 
 /* ---------- Son ---------- */
-let audio, sortie, busTic, battements = null, dernierTic = 0, niveau = 0.7;
+let audio, sortie, busTic, battements = null, dernierTic = 0, dernierSon = 0, niveau = 0.7;
 function preparerSon() {
   try {
     if (!audio) {
@@ -117,14 +154,12 @@ function programmerTic(fin, nom, libre) {
   const { pas } = HORLOGES[nom], la = Date.now(), depart = Math.max(la + 15, dernierTic + pas / 2);
   for (let k = Math.floor((fin - depart) / pas); libre || k > 0; k--) {
     const quand = fin - k * pas;
-    if (quand > la + 1200) break;
-    battre(audio.currentTime + (quand - la) / 1000, k); dernierTic = quand;
+    if (quand > la + 3000) break;
+    // L'horloge du système et celle du son avancent par à-coups différents : on lisse pour un battement régulier
+    let t = audio.currentTime + (quand - la) / 1000; const attendu = dernierSon + (quand - dernierTic) / 1000;
+    if (dernierTic && Math.abs(t - attendu) < 0.04) t = attendu + (t - attendu) * 0.1;
+    battre(Math.max(t, audio.currentTime), k); dernierTic = quand; dernierSon = t;
   }
-}
-function essayerTic(nom) {
-  preparerSon(); if (!audio) return;
-  ouvrirBus();
-  for (let i = 0; i < 6; i++) battre(audio.currentTime + 0.12 + (i * HORLOGES[nom].pas) / 1000, i);
 }
 function taireTic() { if (busTic) busTic.disconnect(); busTic = null; dernierTic = 0; }
 
@@ -174,7 +209,7 @@ const ENCRE = [
   { d: "M304 946 C420 930 566 940 564 990 C562 1040 320 1046 302 1000 C296 970 330 948 390 944", y: 990 },
 ];
 
-function Article({ etape, avance, ecarte }) {
+function Article({ etape, avance, ecarte, vue }) {
   const k = [0, 2, 4].map((i) => (ecarte && i > 0 ? 0 : etape > i ? 1 : etape === i ? avance : 0));
   const actif = etape === 0 ? PAGE.p1 : etape === 2 ? PAGE.p2 : null;
   let pointe = null;
@@ -186,7 +221,7 @@ function Article({ etape, avance, ecarte }) {
     const e = ENCRE[Math.min(ENCRE.length - 1, Math.floor(avance * ENCRE.length))];
     pointe = { x: 300, y: e.y, cache: true };
   }
-  const pan = etape === FIN ? 0 : pointe ? borne((pointe.y - 330) / 1130, 0, 0.42) : 0;
+  const pan = vue ? borne((pointe?.y || 0) / 1130 - vue * 0.5, 0, 1 - vue) : etape === FIN ? 0 : pointe ? borne((pointe.y - 330) / 1130, 0, 0.42) : 0;
   const surligner = (l, q, c) => l.map((e, i) => {
     const r = borne((q - e.d) / (e.f - e.d), 0, 1);
     return r > 0 && <rect key={i} x={e.x - 5} y={e.y - 4} width={(e.w + 10) * r} height={e.h + 8} rx="2.5" fill={c} />;
@@ -224,16 +259,10 @@ function Article({ etape, avance, ecarte }) {
   );
 }
 
-function Horizon({ avance }) {
-  return (
-    <svg className="horizon" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-      <circle cx="1130" cy={250 + avance * 420} r="150" fill="#FFF6D6" />
-      <path d="M0 610 C260 520 420 600 640 560 S1040 440 1260 530 S1500 560 1600 510 V900 H0Z" fill="#9DBFC5" />
-      <path d="M0 700 C200 640 480 720 760 660 S1240 590 1600 680 V900 H0Z" fill="#6A9799" />
-      <path d="M0 780 C320 720 620 810 960 750 S1420 740 1600 770 V900 H0Z" fill="#3B6B6B" />
-    </svg>
-  );
-}
+// Vignettes des deux PDF à emporter
+const Vignette = ({ type }) => <svg className="vignette" viewBox="0 0 44 56" aria-hidden="true"><path d="M2 2 H31 L42 13 V54 H2Z" fill="#fff" stroke="#1E2B3D" strokeWidth="2.5" strokeLinejoin="round" /><path d="M31 2 V13 H42" fill="#DDE4EC" stroke="#1E2B3D" strokeWidth="2.5" strokeLinejoin="round" />
+  {type === "fiche" ? <><path d="M9 14 H24" stroke="#FD5051" strokeWidth="5" /><path d="M9 25 H35 M9 32 H35 M9 39 H35 M9 46 H26" stroke="#8D97A5" strokeWidth="3" /></>
+    : <><path d="M9 20 H35" stroke="#FFD93B" strokeWidth="8" /><path d="M9 38 H28" stroke="#8CEBC0" strokeWidth="8" /><path d="M9 20 H35 M9 29 H35 M9 38 H35 M9 47 H22" stroke="#77818F" strokeWidth="2.6" /></>}</svg>;
 
 /* ---------- Sablier : le niveau du sable suit le volume réel restant ---------- */
 const VERRE = "M18 14 H82 V30 C82 52 53.5 60 53.5 75 C53.5 90 82 98 82 120 V136 H18 V120 C18 98 46.5 90 46.5 75 C46.5 60 18 52 18 30 Z";
@@ -290,13 +319,14 @@ const Bouton = ({ label, d, ...p }) => <button className="ico" aria-label={label
 
 function Compteur({ label, v, max, set }) {
   const [texte, setTexte] = useState(null); // saisie en cours, avant validation
-  const saisir = (t) => { setTexte(t); const n = parseInt(t, 10); if (n >= 1 && n <= max) set(n); };
+  // Validée à la sortie du champ : appliquer chaque chiffre tapé ferait passer la phase par une durée de 3 min avant 30
+  const valider = () => { const n = parseInt(texte, 10); if (n >= 0) set(borne(n, 1, max)); setTexte(null); };
   return (
     <div className="reglage"><span>{label}</span>
       <div className="pas">
         <button aria-label={`${label} : moins une minute`} onClick={() => set(Math.max(1, v - 1))}>−</button>
         <input type="number" inputMode="numeric" min="1" max={max} aria-label={`${label}, en minutes`} value={texte ?? v}
-          onFocus={(e) => e.target.select()} onChange={(e) => saisir(e.target.value)} onBlur={() => setTexte(null)} />
+          onFocus={(e) => e.target.select()} onChange={(e) => setTexte(e.target.value)} onBlur={valider} onKeyDown={(e) => { if (e.key === "Enter") valider(); }} />
         <span>min</span>
         <button aria-label={`${label} : plus une minute`} onClick={() => set(Math.min(max, v + 1))}>+</button>
       </div>
@@ -308,29 +338,45 @@ const Choix = ({ label, v, set }) => <label className="reglage"><span>{label}</s
 /* ---------- Fiche de lecture ---------- */
 const ETATS = ["Lu", "À relire", "Écarté"];
 const TYPES = ["Article", "Article de synthèse", "Conférence", "Thèse", "Livre ou chapitre", "Autre"];
-const VIDE = { doi: "", etat: "", idee: "", auteurs: "", annee: "", source: "", type: "Article", mots: "", note: 0, probleme: "", methode: "", resultats: "", limites: "", these: "" };
+const VIDE = { doi: "", etat: "", idee: "", auteurs: "", annee: "", source: "", type: "Article", mots: "", note: 0, probleme: "", methode: "", resultats: "", limites: "", these: "", contribution: "", perspectives: "" };
 // La synthèse suit les trois phases : on note au fil de la lecture
 const SECTIONS = [
-  { cle: "probleme", phase: "p1", nom: "Problème et objectif", aide: "Quelle question, pour quel besoin ?" },
-  { cle: "methode", phase: "p2", nom: "Méthode et données", aide: "Approche, matériel, taille de l'échantillon" },
-  { cle: "resultats", phase: "p2", nom: "Résultats clés", aide: "Les chiffres à retenir" },
-  { cle: "limites", phase: "p3", nom: "Limites et biais", aide: "Ce qui fragilise les conclusions" },
-  { cle: "these", phase: "p3", nom: "Intérêt pour la thèse", aide: "Où et comment je m'en sers" },
+  { cle: "probleme", phase: "p1", nom: "Problème et objectif", court: "Problème", aide: "Quelle question, pour quel besoin ?" },
+  { cle: "contribution", phase: "p1", nom: "Contribution", court: "Contribution", aide: "Ce que l'article apporte de neuf" },
+  { cle: "methode", phase: "p2", nom: "Méthode et données", court: "Méthode", aide: "Approche, matériel, taille de l'échantillon" },
+  { cle: "resultats", phase: "p2", nom: "Résultats clés", court: "Résultats", aide: "Les chiffres à retenir" },
+  { cle: "limites", phase: "p3", nom: "Limites et biais", court: "Limites", aide: "Ce qui fragilise les conclusions" },
+  { cle: "perspectives", phase: "p3", nom: "Perspectives", court: "Perspectives", aide: "Pistes ouvertes par les auteurs" },
+  { cle: "these", phase: "p3", nom: "Intérêt pour la thèse", court: "Intérêt thèse", aide: "Où et comment je m'en sers" },
 ];
 const extraireDoi = (t) => (t.match(/10\.\d{4,9}\/[^\s"<>]+/) || [""])[0].replace(/[.,;)]+$/, "");
 const brut = (t) => new DOMParser().parseFromString(String(t || ""), "text/html").body.textContent.replace(/\s+/g, " ").trim();
-// Registre public Crossref : seul le DOI est envoyé, et seulement quand on clique
+// Registre public Crossref : seul le DOI ou le titre est envoyé, et seulement quand on clique ou qu'on colle un DOI
+const mots = (t) => new Set(brut(t).toLowerCase().normalize("NFD").replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter((x) => x.length > 2));
+async function chercherTitre(titre) {
+  const x = await fetch(`https://api.crossref.org/works?rows=3&query.bibliographic=${encodeURIComponent(titre.slice(0, 300))}`, { signal: AbortSignal.timeout(12000) });
+  if (!x.ok) throw new Error("reseau");
+  const a = mots(titre);
+  for (const m of (await x.json()).message.items) { const b = mots(m.title?.[0]), n = [...a].filter((k) => b.has(k)).length; if (a.size && (2 * n) / (a.size + b.size) > 0.85) return { ...decrire(m), doi: m.DOI }; }
+  throw new Error("titre");
+}
 async function chercherDoi(doi) {
   const x = await fetch(`https://api.crossref.org/works/${encodeURIComponent(doi)}`, { signal: AbortSignal.timeout(12000) });
   if (x.status === 404) throw new Error("absent");
   if (!x.ok) throw new Error("reseau");
-  const m = (await x.json()).message;
+  return decrire((await x.json()).message);
+}
+function decrire(m) {
   const type = { "journal-article": "Article", "proceedings-article": "Conférence", dissertation: "Thèse", book: "Livre ou chapitre", "book-chapter": "Livre ou chapitre" }[m.type] || "Autre";
   return { titre: brut(m.title?.[0]), auteurs: (m.author || []).map((a) => brut([a.given, a.family].filter(Boolean).join(" ") || a.name)).join(", "), annee: String(m.issued?.["date-parts"]?.[0]?.[0] || ""), source: brut(m["container-title"]?.[0] || m.publisher), type };
 }
 
+// Passages envoyés depuis l'article, avec leur page
+const Extraits = ({ marques, voir }) => marques.length > 0 && <ul className="extraits">{marques.map((m) => <li key={m.id}><button type="button" onClick={(x) => { x.preventDefault(); voir?.(m); }}>
+  <mark style={{ background: teinte(m), boxShadow: trait(m) ? `inset 0 -2px ${trait(m)}` : undefined }}>{m.texte || "Zone marquée"}</mark> <em>p. {m.page}</em>{m.note && <span>{m.note}</span>}</button></li>)}</ul>;
+
 /* La feuille devient la fiche : une page à remplir */
-function Notes({ phase, fiche, noter, titre, setTitre, chercher, cherche, fermer }) {
+function Notes({ phase, fiche, noter, titre, setTitre, chercher, cherche, fermer, marques = [], voir, ouvert }) {
   const tout = !phase, ref = tout || phase === "p1";
   const champ = (cle, nom, aide, plus) => <label className={`champ ${plus || ""}`}><span>{nom}</span><input id={`note-${cle}`} value={fiche[cle]} placeholder={aide} onChange={(x) => noter(cle, x.target.value)} /></label>;
   return (
@@ -338,8 +384,9 @@ function Notes({ phase, fiche, noter, titre, setTitre, chercher, cherche, fermer
       <div className="notes-tete"><h2>Fiche de lecture</h2>{fermer && <button onClick={fermer}>Fermer</button>}</div>
       {ref && <div className="reference">
         <label className="champ large"><span>DOI ou lien</span>
-          <div className="doi"><input id="note-doi" value={fiche.doi} placeholder="10.1000/xyz" onChange={(x) => noter("doi", x.target.value)} />
-            {!ENCADRE && <button disabled={cherche || !extraireDoi(fiche.doi)} onClick={chercher}>{cherche ? "Recherche…" : "Remplir"}</button>}</div></label>
+          <div className="doi"><input id="note-doi" value={fiche.doi} placeholder="10.1000/xyz" onChange={(x) => noter("doi", x.target.value)} onPaste={(x) => { const d = extraireDoi(x.clipboardData.getData("text")); if (d) { x.preventDefault(); noter("doi", d); chercher(d); } }} />
+            <button disabled={cherche} onClick={() => chercher()}>{cherche ? "Recherche…" : ouvert ? "Trouver la référence" : "Trouver l'article"}</button></div>
+          <small>{ouvert ? "Collez un DOI, ou écrivez juste le titre : auteurs, revue et année se remplissent." : "Collez un DOI ou écrivez le titre : la référence se remplit et l'article s'ouvre s'il est en accès libre."}</small></label>
         <label className="champ large"><span>Titre</span><textarea id="note-titre" rows="1" value={titre} onChange={(x) => setTitre(x.target.value.replace(/\n/g, " "))} /></label>
         {champ("auteurs", "Auteurs", "", "large")}
         {champ("source", "Revue, conférence ou université", "")}
@@ -348,42 +395,80 @@ function Notes({ phase, fiche, noter, titre, setTitre, chercher, cherche, fermer
         <label className="champ"><span>Type</span><select id="note-type" value={fiche.type} onChange={(x) => noter("type", x.target.value)}>{TYPES.map((t) => <option key={t}>{t}</option>)}</select></label>
       </div>}
       {SECTIONS.filter((x) => tout || x.phase === phase).map((x) => (
-        <label key={x.cle} className="champ section"><span className={`trait t-${x.phase}`}>{x.nom}</span>
-          <textarea id={`note-${x.cle}`} rows="3" value={fiche[x.cle]} placeholder={x.aide} onChange={(ev) => noter(x.cle, ev.target.value)} /></label>
+        <label key={x.cle} className="champ section"><span className="trait" style={{ background: TEINTES_SECTION[x.cle].fond, boxShadow: `inset 0 -2px ${TEINTES_SECTION[x.cle].trait}` }}>{x.nom}</span>
+          <textarea id={`note-${x.cle}`} rows="3" value={fiche[x.cle]} placeholder={x.aide} onChange={(ev) => noter(x.cle, ev.target.value)} />
+          <Extraits marques={marques.filter((m) => m.section === x.cle)} voir={voir} /></label>
       ))}
     </div>
   );
 }
-function nommer(titre, debut) {
-  const d = new Date(debut || Date.now()), p = (n) => String(n).padStart(2, "0");
-  const court = titre.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60).replace(/-$/, "") || "sans-titre";
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}h${p(d.getMinutes())}_${court}.pdf`;
+// « Fiche de lecture PoFiMa - Titre.pdf » : sans les signes que Windows refuse
+function nommer(genre, titre) {
+  let t = titre.replace(/[\u0000-\u001f<>:"/\\|?*]+/g, " ").replace(/\s+/g, " ").trim();
+  if (t.length > 110) t = t.slice(0, 110).replace(/\s+\S*$/, "");
+  return `${genre} PoFiMa - ${t.replace(/[. ]+$/, "") || "Sans titre"}.pdf`;
 }
 const bureau = window.bureau; // présent seulement dans le programme Windows
+const SITE = "https://pofima.pages.dev";
+const LIEN = /^https?:\/\/|10\.\d{4,9}\/|arxiv|^[\w-]+(\.[\w-]+)+\//i;
 const ENCADRE = window.self !== window.top; // aperçu intégré : les téléchargements y sont bloqués
 
 /* ---------- Application ---------- */
 function App() {
   const garde = useMemo(lire, []);
   const [accueil, setAccueil] = useState(!garde.accueil);
-  const finAccueil = useRef(() => setAccueil(false)).current;
-  const [r, setR] = useState(() => { const x = { ...DEFAUT, ...garde.r }; return HORLOGES[x.horloge] ? x : { ...x, horloge: "classique" }; });
+  const [guide, setGuide] = useState(!!garde.accueil && !garde.guide), [guideVu, setGuideVu] = useState(!!garde.guide);
+  const finAccueil = useRef((passe) => { setAccueil(false); if (passe === true) { setGuideVu(true); setAvis("La visite guidée reste disponible dans les réglages."); } else setGuide(true); }).current;
+  const [r, setR] = useState(() => { const x = { ...DEFAUT, ...garde.r }; if (garde.r && !garde.r.sons) x.sons = garde.r.tictac === false ? [] : ["horloge"]; x.sons = x.sons.filter((k) => SONS[k]).slice(-1); return HORLOGES[x.horloge] ? x : { ...x, horloge: "classique" }; });
+  const [sonsOuvert, setSonsOuvert] = useState(false), [ecoute, setEcoute] = useState(false), // son choisi : il joue aussi sans minuteur, jamais au chargement
+    essaiRef = useRef(0), [conseils, setConseils] = useState(false);
+  const [retour, setRetour] = useState(garde.retour || {}), [avisOuvert, setAvisOuvert] = useState(false);
   const [titre, setTitre] = useState(garde.titre || "");
   const [s, agir] = useReducer(reducteur, null, () => {
     const etape = garde.etape ?? 0;
-    return { etape, reste: garde.reste ?? duree(etape, { ...DEFAUT, ...garde.r }), fin: null, cloche: 0, depuis: 0, temps: { ...NEUF, ...garde.temps }, debut: garde.debut || null, ecarte: !!garde.ecarte, chrono: !!garde.chrono };
+    return { etape, reste: garde.reste ?? duree(etape, DEFAUT), fin: null, cloche: 0, depuis: 0, temps: { ...NEUF, ...garde.temps }, debut: garde.debut || null, ecarte: !!garde.ecarte, chrono: !!garde.chrono };
   });
   const [fiche, setFiche] = useState({ ...VIDE, ...garde.fiche });
-  const [notes, setNotes] = useState(false);
+  const [notes, setNotes] = useState(false), [pris, setPris] = useState({});
   const [cherche, setCherche] = useState(false);
   const [enregistre, setEnregistre] = useState("");
   const depot = useRef(null);
+  /* L'article ouvert et ses marques */
+  const [pdf, setPdf] = useState(null), [charge, setCharge] = useState(false), [survol, setSurvol] = useState(false);
+  const [marques, poserMarques] = useState(garde.marques || []), passe = useRef([]);
+  const [grand, setGrand] = useState(false), [relire, setRelire] = useState(false), [cote, setCote] = useState(() => innerWidth > 900), [onglet, setOnglet] = useState("marques");
+  const [choisie, setChoisie] = useState(null), [cible, setCible] = useState(null), position = useRef(garde.position), choixPdf = useRef(null);
+  useEffect(() => {
+    if (!sonsOuvert) return; const f = (x) => { if (!x.target.closest(".panneau-sons, .bouton-sons")) setSonsOuvert(false); };
+    addEventListener("pointerdown", f); return () => removeEventListener("pointerdown", f);
+  }, [sonsOuvert]);
+  useEffect(() => {
+    if (!conseils) return; const f = (x) => { if (!x.target.closest(".conseils, .bouton-conseils")) setConseils(false); };
+    addEventListener("pointerdown", f); return () => removeEventListener("pointerdown", f);
+  }, [conseils]);
+  // Ouvert au clavier, un panneau prend le focus et le rend au bouton en se fermant
+  const declencheur = useRef(null);
+  useEffect(() => {
+    const b = declencheur.current; if (!b) return;
+    if (sonsOuvert || conseils) document.querySelector(".panneau-sons")?.focus();
+    else { declencheur.current = null; if (document.activeElement === document.body) b.focus(); }
+  }, [sonsOuvert, conseils]);
+  const [aSauver, setASauver] = useState(garde.aSauver || { fiche: false, pdf: false }), [question, setQuestion] = useState(null), confirmer = useRef(null);
+  const exemple = useRef(false), pdfRef = useRef(null), lectureRef = useRef(false);
+  // Un article arrive avec du retard : ces numéros disent si la demande est toujours la dernière
+  const demande = useRef(0), recherche = useRef(0), chargement = useRef(null), article = useRef(garde.article || "");
+  const guideRef = useRef(guide), avantVisite = useRef(null), enAttente = useRef(null); guideRef.current = guide;
+  const setMarques = useRef((f) => { poserMarques((l) => { const n = typeof f === "function" ? f(l) : f; if (n !== l) passe.current = [...passe.current.slice(-40), l]; return n; }); setASauver({ fiche: true, pdf: true }); setEnregistre(""); }).current;
+  const annuler = () => { const l = passe.current.pop(); if (l) { poserMarques(l); setChoisie(null); setASauver({ fiche: true, pdf: true }); dire("Dernière marque annulée."); } };
+  useEffect(() => { if (question && confirmer.current && !confirmer.current.open) confirmer.current.showModal(); }, [question, accueil]);
+  useEffect(() => { setRelire(false); setConseils(false); }, [s.etape]);
+  useEffect(() => () => { pdf?.doc.loadingTask?.destroy?.(); }, [pdf]); // libère l'article qu'on quitte
   // Le titre s'affiche en entier : le champ suit la hauteur du texte
   const champTitre = useRef(null);
   useEffect(() => {
     const f = () => { const c = champTitre.current; if (c) { c.style.height = "auto"; c.style.height = c.scrollHeight + 2 + "px"; } };
     f(); addEventListener("resize", f); document.fonts?.ready.then(f); return () => removeEventListener("resize", f);
-  }, [titre, accueil]);
+  }, [titre, accueil, s.etape, relire, grand, !!pdf]);
   const [plein, setPlein] = useState(false);
   const [calme, setCalme] = useState(false);
   const [avis, setAvis] = useState("");
@@ -393,6 +478,8 @@ function App() {
   const sRef = useRef(s); sRef.current = s;
 
   const fini = s.etape === FIN;
+  const lecture = !!pdf && s.etape !== 1 && s.etape !== 3 && (fini ? relire : !grand);
+  pdfRef.current = pdf; lectureRef.current = lecture;
   const e = fini ? { id: "fin", nom: s.ecarte ? "Article écarté" : "Article terminé" } : ETAPES[s.etape];
   const total = duree(s.etape, r);
   const chrono = s.chrono && !fini;
@@ -400,13 +487,18 @@ function App() {
   const avance = fini ? 1 : chrono && part > 0.8 ? 1 - 0.2 * Math.exp(-(part - 0.8) / 0.2) : borne(part, 0, 1);
   const sec = chrono ? Math.max(0, Math.floor((total - s.reste) / 1000)) : Math.ceil(s.reste / 1000), mm = String(Math.floor(sec / 60)).padStart(2, "0"), ss = String(sec % 60).padStart(2, "0");
   const actif = !!s.fin;
-  const [fond, sombre] = TEINTES[e.id];
+  const decor = e.id === "pause" ? DECORS[(r.decors || [0, 1])[s.etape === 1 ? 0 : 1] % DECORS.length] : null;
+  const [fond, sombre] = decor ? [decor.fond, decor.sombre] : TEINTES[e.id];
 
   // Battement dans un worker : les onglets en arrière-plan ne le ralentissent pas
   useEffect(() => {
     const tic = () => {
-      const { son, tictac, horloge } = rRef.current, { fin } = sRef.current;
-      if (fin && son && tictac) programmerTic(fin, horloge, sRef.current.chrono);
+      const { son, sons, horloge } = rRef.current, { fin } = sRef.current;
+      ticSons();
+      if (son && sons.includes("horloge")) {
+        if (fin) programmerTic(fin, horloge, sRef.current.chrono);
+        else if (essaiRef.current) programmerTic(essaiRef.current, horloge, true); // sans minuteur : panneau ouvert ou son choisi
+      }
       agir({ t: "tic", r: rRef.current });
     };
     let w, id;
@@ -417,8 +509,20 @@ function App() {
 
   useEffect(() => { if (s.cloche) sonner(fini ? [523, 659, 784, 1047] : e.id === "pause" ? [784, 523] : [523, 784]); }, [s.cloche]);
   useEffect(() => { reglerNiveau(r.son ? r.volume / 100 : 0); }, [r.son, r.volume]);
-  useEffect(() => taireTic, [s.fin, r.tictac, r.son, r.horloge]);
-  useEffect(() => { ecrire({ r, titre, fiche, etape: s.etape, reste: s.reste, temps: solder(s).temps, debut: s.debut, ecarte: s.ecarte, chrono: s.chrono, accueil: !accueil }); }, [accueil, r, titre, fiche, s.etape, sec, actif, s.chrono]);
+  const essai = (sonsOuvert || ecoute) && !actif;
+  useEffect(() => { essaiRef.current = essai ? Date.now() + 120 : 0; }, [essai, r.sons, r.horloge]);
+  useEffect(() => taireTic, [s.fin, r.sons, r.son, r.horloge, essai]);
+  useEffect(() => { if (fini) setEcoute(false); }, [fini]);
+  // Les ambiances jouent avec le minuteur, ou sans lui dès qu'un son est choisi
+  useEffect(() => { jouerSons(audio, sortie, r.son && (actif || sonsOuvert || ecoute) ? r.sons : [], (k) => setAvis(`« ${SONS[k].nom} » n'a pas pu se charger. Vérifiez la connexion.`)); }, [actif, sonsOuvert, ecoute, r.sons, r.son]);
+  const sauver = useRef(null), attente = useRef(0);
+  sauver.current = () => {
+    const x = { titre, fiche, etape: s.etape, reste: s.reste, temps: solder(s).temps, debut: s.debut, ecarte: s.ecarte, chrono: s.chrono, marques, position: position.current, aSauver }, v = avantVisite.current;
+    // Pendant la visite guidée, la mémoire garde la vraie lecture, jamais l'exemple
+    if (v) for (const k in x) x[k] = k in v ? v[k] : v.s[k];
+    ecrire({ r, accueil: !accueil, guide: guideVu, retour, article: article.current, ...x });
+  };
+  useEffect(() => sauver.current(), [retour, guideVu, marques, aSauver, accueil, r, titre, fiche, pdf, s.etape, sec, actif, s.chrono]);
   useEffect(() => { document.title = fini ? "Article terminé" : actif ? `${mm}:${ss} ${e.nom}` : NOM; }, [sec, actif, s.etape]);
 
   // Écran maintenu allumé pendant une phase
@@ -436,13 +540,13 @@ function App() {
   const ouvrirPlein = async (bavard) => {
     if (bureau) return bureau.plein(true);
     try { await document.documentElement.requestFullscreen(); }
-    catch { if (bavard) dire(/iPhone/.test(navigator.userAgent) ? "Sur iPhone : Partager, puis « Sur l'écran d'accueil » pour l'avoir en grand." : "Le plein écran est bloqué ici. Ouvrez l'application dans votre navigateur."); }
+    catch { if (bavard) dire(/iPhone/.test(navigator.userAgent) ? "Sur iPhone : Partager, puis « Sur l'écran d'accueil » pour l'avoir en grand." : "Le plein écran est bloqué ici. Ouvrez l'application dans votre navigateur."); }
   };
   const basculerPlein = () => bureau ? bureau.plein(!plein) : document.fullscreenElement ? document.exitFullscreen() : ouvrirPlein(true);
   const jouer = () => {
     preparerSon();
     if (fini) return;
-    if (actif) return agir({ t: "stop" });
+    if (actif) { setEcoute(false); return agir({ t: "stop" }); }
     if (r.plein && !plein && !mini) ouvrirPlein(true);
     agir({ t: "jouer" });
   };
@@ -450,35 +554,195 @@ function App() {
     if (fini) return;
     const depasse = s.chrono && s.reste <= 0;
     agir({ t: "bascule", r });
-    dire(!s.chrono ? "Chrono : le temps monte, sans limite. « Terminé » passe à la suite." : depasse ? "Pomodoro : durée prévue dépassée, le décompte repart au début de la phase." : "Pomodoro : le décompte reprend là où vous en êtes.");
+    dire(!s.chrono ? "Chrono : le temps monte, sans limite. « Terminé » passe à la suite." : depasse ? "Pomodoro : durée prévue dépassée, le décompte repart au début de la phase." : "Pomodoro : le décompte reprend là où vous en êtes.");
   };
   const terminer = () => { preparerSon(); agir({ t: "terminer", r }); };
-  const suivant = () => { agir({ t: "zero", r }); setTitre(""); setFiche(VIDE); setNotes(false); setEnregistre(""); };
+  const vider = () => { poserMarques([]); passe.current = []; position.current = null; setChoisie(null); setRelire(false); };
+  const oublierDemandes = () => { demande.current++; recherche.current++; setCharge(false); setCherche(false); };
+  const recommencer = () => { setEcoute(false); oublierDemandes(); article.current = ""; agir({ t: "zero", r }); setTitre(""); setFiche(VIDE); setNotes(false); setEnregistre(""); vider(); setPdf(null); setASauver({ fiche: false, pdf: false }); oublierPdf().catch(() => {}); };
+  const suivant = () => {
+    const reste = [aSauver.fiche && "la fiche", pdf && marques.length > 0 && aSauver.pdf && "l'article annoté"].filter(Boolean);
+    if (!reste.length) return recommencer();
+    setQuestion({ titre: "Passer à l'article suivant ?", texte: `Vous n'avez pas téléchargé ${reste.join(" ni ")}. Vos notes sur cet article seront effacées.`, oui: "Effacer et continuer", faire: recommencer });
+  };
+  const afficher = (x, neuf, avant) => (chargement.current = ouvrirPdf(x, neuf, avant));
+  // « avant » efface l'ancien article, seulement une fois le nouveau lu sans erreur
+  const ouvrirPdf = async ({ nom, octets }, neuf, avant) => {
+    const n = ++demande.current; setCharge(true);
+    try {
+      const m = await chargerMoteur(), doc = await m.ouvrir(octets);
+      if (n !== demande.current) return doc.loadingTask?.destroy?.();
+      avant?.(); article.current = `${nom}|${octets.length}`;
+      setPdf({ doc, nom, octets, moteur: m }); setGrand(false); setNotes(false);
+      if (!neuf) return;
+      garderPdf({ nom, octets }).catch(() => dire("Article ouvert, mais trop lourd pour être gardé en mémoire. Ne fermez pas la page."));
+      const ref = await m.reference(doc).catch(() => ({})); if (n !== demande.current) return;
+      setTitre((t) => t.trim() || ref.titre || ""); setFiche((f) => ({ ...f, doi: f.doi || ref.doi || "", auteurs: f.auteurs || ref.auteurs || "" }));
+      // Lire sans avoir lancé le minuteur laissait le temps de lecture à zéro et le son muet
+      const t = sRef.current; if (!t.fin && [0, 2, 4].includes(t.etape)) { preparerSon(); agir({ t: "jouer" }); }
+      dire(ref.doi ? "Minuteur lancé. DOI repéré : « Trouver la référence » complète la fiche." : "Minuteur lancé. Sélectionnez une phrase pour la marquer.");
+    } catch (x) { if (n === demande.current) dire(/password/i.test(x?.name) ? "Ce PDF est protégé par un mot de passe. Retirez-le, puis réessayez." : x?.message === "moteur" ? "Le lecteur n'a pas pu se charger. Vérifiez la connexion, puis réessayez." : "Ce fichier n'a pas pu être lu. Est-ce bien un PDF ?"); }
+    finally { if (n === demande.current) setCharge(false); }
+  };
+  const ouvrirFichier = async (f) => {
+    if (!f) return;
+    if (f.type !== "application/pdf" && !/\.pdf$/i.test(f.name)) return dire("Choisissez un fichier PDF.");
+    choixArticle.current?.close();
+    demande.current++; setCharge(false); // le fichier choisi passe avant un téléchargement en cours
+    const octets = new Uint8Array(await f.arrayBuffer()); recevoirRef.current({ nom: f.name, octets });
+  };
+  const recevoirRef = useRef(null), recevoir = (x) => {
+    if (guide) { enAttente.current = x; return; } // ouvert à la fin de la visite
+    const n = marques.length, combien = n > 1 ? `${n} marques` : "marque";
+    if (!pdf) {
+      // Le PDF n'avait pas pu être gardé : s'il revient, il retrouve ses marques
+      if (!n || article.current === `${x.nom}|${x.octets.length}`) return afficher(x, true);
+      return setQuestion({ titre: "Est-ce un autre article ?", texte: `${n > 1 ? `Vos ${combien} viennent` : "Votre marque vient"} d'un autre fichier. ${n > 1 ? "Elles seront effacées" : "Elle sera effacée"}, vos notes restent.`, oui: "Ouvrir", faire: () => afficher(x, true, vider) });
+    }
+    const ecrits = fiche.note > 0 || [...SECTIONS.map((q) => q.cle), "idee", "mots"].some((k) => fiche[k].trim());
+    const faire = () => afficher(x, true, () => { vider(); recherche.current++; setCherche(false); setTitre(""); setFiche(VIDE); setEnregistre(""); setASauver({ fiche: false, pdf: false }); });
+    if (!n && !ecrits) return faire();
+    const quoi = [n && (n > 1 ? `Ses ${combien}` : "Sa marque"), ecrits && (n ? "vos notes" : "Vos notes")].filter(Boolean).join(" et ");
+    setQuestion({ titre: "Remplacer l'article ouvert ?", texte: `${quoi} ${n === 1 && !ecrits ? "sera effacée" : "seront effacées"}.`, oui: "Remplacer", faire });
+  };
+  recevoirRef.current = recevoir;
+  // Un lien ou un DOI : le site (ou le programme Windows) va chercher le PDF en accès libre
+  const [lien, setLien] = useState(""), choixArticle = useRef(null);
+  const ouvrirLien = (ev) => {
+    ev?.preventDefault(); const t = lien.trim();
+    if (!LIEN.test(t)) return dire("Collez l'adresse de l'article ou son DOI.");
+    choixArticle.current?.close(); return recuperer(t);
+  };
+  // Va chercher l'article ; s'il n'est pas accessible, demande le PDF à l'utilisateur
+  const recuperer = async (t) => {
+    const n = ++demande.current; setCharge(true);
+    try {
+      let x;
+      if (bureau) { x = await bureau.article(t); if (x.code) throw x; }
+      else if (ENCADRE) throw { code: "apercu" };
+      else {
+        const arret = new AbortController(), delai = setTimeout(() => arret.abort(), 60000);
+        const r = await fetch("/api/article", { signal: arret.signal, method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ lien: t }) }).finally(() => clearTimeout(delai));
+        if (!(r.headers.get("content-type") || "").includes("pdf")) throw await r.json().catch(() => ({}));
+        x = { octets: new Uint8Array(await r.arrayBuffer()), nom: decodeURIComponent(r.headers.get("x-nom") || "article.pdf") };
+      }
+      if (n !== demande.current) return; // un autre article a été ouvert entre-temps
+      setLien(""); setCharge(false); recevoirRef.current({ nom: x.nom, octets: new Uint8Array(x.octets) });
+    } catch (x) {
+      if (n !== demande.current) return;
+      setCharge(false); if (confirmer.current?.open) return dire("L'article n'a pas pu être récupéré. Ajoutez le PDF vous-même.");
+      const d = extraireDoi(t), page = /^https?:/i.test(t) ? t : d ? `https://doi.org/${d}` : null;
+      const pourquoi = { payant: "L'éditeur demande un abonnement ou bloque la lecture automatique.", lourd: "Ce PDF dépasse 60 Mo.", apercu: "Cet aperçu ne peut pas aller chercher un article en ligne. Le site, lui, le fera.", reseau: "Pas de réponse. Vérifiez votre connexion." }[x instanceof TypeError || x?.name === "AbortError" ? "reseau" : x?.code] || "Je n'ai pas trouvé de PDF en accès libre.";
+      setQuestion({ titre: "Ajoutez le PDF vous-même", texte: `${pourquoi} ${page ? "Ouvrez sa page, téléchargez" : "Téléchargez"} le PDF avec votre accès, puis ajoutez-le ici.`, lien: page, ajouter: true });
+    }
+  };
+  const ouvrirRef = useRef(null); ouvrirRef.current = ouvrirFichier;
+  useEffect(() => { relirePdf().then((x) => x && afficher(x, false)).catch(() => {}); }, []);
+  useEffect(() => {
+    const porte = (e) => [...(e.dataTransfer?.types || [])].includes("Files"); let t;
+    const dessus = (e) => { if (!porte(e)) return; e.preventDefault(); setSurvol(true); clearTimeout(t); t = setTimeout(() => setSurvol(false), 250); };
+    const lache = (e) => { if (!porte(e)) return; e.preventDefault(); setSurvol(false); ouvrirRef.current(e.dataTransfer.files[0]); };
+    addEventListener("dragover", dessus); addEventListener("drop", lache); return () => { removeEventListener("dragover", dessus); removeEventListener("drop", lache); };
+  }, []);
+  /* Visite guidée : sur l'article ouvert, ou sur un article d'exemple effacé à la fin */
+  const attendre = (sel, ms = 9000) => new Promise((ok) => { const t = Date.now(), f = () => (document.querySelector(sel) || Date.now() - t > ms ? setTimeout(ok, 250) : setTimeout(f, 80)); f(); });
+  const etatRef = useRef(null); etatRef.current = { titre, fiche, marques, aSauver, grand, cote, onglet };
+  const montrerExemple = async () => {
+    await chargement.current; if (!guideRef.current) return;
+    avantVisite.current ||= { ...etatRef.current, s: sRef.current, position: position.current };
+    if (lectureRef.current) return;
+    if (!pdfRef.current) {
+      const m = await chargerMoteur().catch(() => null); if (!m || !guideRef.current) return;
+      const octets = m.exemple(), doc = await m.ouvrir(octets); if (!guideRef.current) return doc.loadingTask?.destroy?.();
+      exemple.current = true; vider(); setFiche(VIDE); setPdf({ doc, nom: "exemple.pdf", octets, moteur: m }); setTitre("Lire en trois passes : un article d'exemple");
+    }
+    const i = sRef.current.etape; if (i === FIN || i === 1 || i === 3) agir({ t: "aller", i: Math.min(i === FIN ? i : i + 1, FIN - 1), r: rRef.current });
+    setGrand(false); setNotes(false); await attendre(".page[data-prete]");
+  };
+  const selectionner = async () => {
+    await montrerExemple(); if (!guideRef.current) return;
+    document.querySelector(".defile")?.scrollTo({ top: 0 }); await attendre(".page[data-page='1'][data-prete]"); if (!guideRef.current) return;
+    const l = [...document.querySelectorAll(".page[data-page='1'] .textLayer span")].filter((x) => x.textContent.trim().length > 25), a = l[Math.min(1, l.length - 1)]; if (!a) return;
+    const p = document.createRange(), b = l[Math.min(l.indexOf(a) + 1, l.length - 1)]; p.setStart(a.firstChild, 0); p.setEnd(b.firstChild, b.textContent.length); const q = getSelection(); q.removeAllRanges(); q.addRange(p); await attendre(".menu", 1500);
+  };
+  const petit = innerWidth <= 900;
+  const visite = [
+    { titre: "On fait le tour ?", texte: "En une minute, je vous montre comment lire un article, le marquer et repartir avec votre fiche." },
+    { cible: ".compact", titre: "Votre minuteur", texte: "Le temps de la phase en cours. Le bouton coloré démarre ou suspend. La barre Espace fait pareil.", avant: montrerExemple },
+    { cible: ".rond.clair", titre: "Fini plus tôt ?", texte: "Passez à l'étape suivante sans attendre la fin du temps. Le temps réellement passé est gardé dans le bilan.", avant: montrerExemple },
+    { cible: ".menu", titre: "Sélectionnez une phrase", texte: "Ce menu paraît. Envoyez le passage dans la bonne partie de la fiche, surlignez-le, ajoutez une note ou un marqueur.", avant: selectionner, apres: () => getSelection().removeAllRanges() },
+    { cible: ".epingler", titre: "Cinq marqueurs", texte: "Passage clé, garde-fou, à éclaircir, à citer, à suivre. Choisissez-en un, cliquez sur la page. Mal placé ? Faites-le glisser au bon endroit.", avant: montrerExemple },
+    { cible: ".outils [aria-label='Marquer une zone']", titre: "Figures et pages scannées", texte: "Quand il n'y a pas de texte à sélectionner, tracez un rectangle autour de ce qui compte.", avant: montrerExemple },
+    { cible: "aside", titre: "Marques et fiche", texte: "Tout ce que vous marquez se retrouve ici, avec sa page. L'onglet « Fiche » se remplit au fil de la lecture.", avant: async () => { await montrerExemple(); if (!guideRef.current) return; setCote(true); setOnglet("marques"); }, apres: () => petit && setCote(false) },
+    { cible: ".bouton-conseils", titre: "Une ampoule pour bien lire", texte: "Que regarder dans cette phase, dans quel ordre, et comment savoir que c'est réussi.", avant: montrerExemple },
+    { cible: "[aria-label='Mode chrono (R)']", titre: "Le mode chrono", texte: "Le temps monte au lieu de descendre, sans limite. Pratique pour savoir combien une phase vous prend vraiment.", avant: montrerExemple },
+    { cible: ".bouton-sons", titre: "Des sons pour se concentrer", texte: "Pluie, piano calme, vagues, forêt, tic-tac… Ouvrez, écoutez, gardez celui qui vous aide.", avant: montrerExemple },
+    { cible: "nav [aria-label='Réglages']", titre: "Vos réglages", texte: "Durées, plein écran, et votre nom pour les fiches. Vous pourrez aussi y relancer cette visite.", avant: montrerExemple },
+    { cible: "footer", titre: "Survoler, lire, critiquer", texte: "Votre parcours, avec une pause entre chaque phase. Cliquez sur une étape pour y aller directement.", avant: montrerExemple },
+    { cible: ".s-pdf", titre: "Repartez avec deux PDF", texte: "Ici, à tout moment : la fiche de lecture et l'article annoté. À vous de jouer !", avant: montrerExemple },
+  ];
+  const finGuide = () => {
+    setGuide(false); setGuideVu(true); getSelection().removeAllRanges(); guideRef.current = false;
+    const v = avantVisite.current, x = enAttente.current; avantVisite.current = enAttente.current = null;
+    if (v) {
+      if (v.s.etape !== s.etape) agir({ t: "remettre", s: v.s });
+      setCote(v.cote); setOnglet(v.onglet); setGrand(v.grand); position.current = v.position;
+      if (exemple.current) { exemple.current = false; vider(); position.current = v.position; setPdf(null); setTitre(v.titre); setFiche(v.fiche); poserMarques(v.marques); setASauver(v.aSauver); }
+      else if (v.position) { const [n, part] = v.position, p = document.querySelector(`.page[data-page="${n}"]`); if (p) document.querySelector(".defile").scrollTo({ top: p.offsetTop + p.offsetHeight * part - 14 }); }
+    }
+    if (x) setTimeout(() => recevoirRef.current(x), 50);
+  };
+  const voir = (m) => { if (fini) setRelire(true); setGrand(false); setChoisie(m.id); setOnglet("marques"); setTimeout(() => setCible({ page: m.page, y: m.rects[0]?.[4] ?? m.point[1] }), lecture ? 0 : 500); };
+  const choisir = (id, montrer) => { setChoisie(id); if (id && montrer) { setOnglet("marques"); setCote(true); } };
   const etat = fiche.etat || (s.ecarte ? "Écarté" : "Lu");
-  const noter = (cle, v) => { setFiche((f) => ({ ...f, [cle]: v })); setEnregistre(""); };
-  const chercher = async () => {
-    setCherche(true);
-    try { const { titre: t, ...m } = await chercherDoi(extraireDoi(fiche.doi)); if (t) setTitre(t); setFiche((f) => ({ ...f, ...m, doi: `https://doi.org/${extraireDoi(f.doi)}` })); dire("Référence remplie. Vérifiez-la d'un coup d'œil."); }
-    catch (x) { dire(x.message === "absent" ? "Ce DOI n'est pas dans Crossref. Remplissez à la main." : "Pas de réponse de Crossref. Vérifiez la connexion."); }
+  const noter = (cle, v) => { setFiche((f) => ({ ...f, [cle]: v })); setEnregistre(""); setASauver((a) => (a.fiche ? a : { ...a, fiche: true })); };
+  const chercher = async (colle) => {
+    const doi = colle || extraireDoi(fiche.doi), adresse = fiche.doi.trim();
+    if (!doi && !pdf && LIEN.test(adresse)) return recuperer(adresse);
+    if (!doi && titre.trim().length < 12) { dire("Collez un DOI ou écrivez le titre, puis cliquez : je retrouve le reste."); return document.getElementById(titre.trim() ? "note-titre" : "note-doi")?.focus(); }
+    const n = ++recherche.current, avant = demande.current, libre = () => !pdfRef.current && avant === demande.current; setCherche(true);
+    try {
+      const { titre: t, doi: d, ...m } = doi ? await chercherDoi(doi) : await chercherTitre(titre);
+      if (n !== recherche.current) return;
+      if (t) setTitre(t);
+      // Ce que Crossref ne connaît pas ne doit pas effacer ce qui est déjà écrit
+      setFiche((f) => ({ ...f, ...Object.fromEntries(Object.entries(m).filter(([, x]) => x)), doi: `https://doi.org/${d || doi}` })); setASauver((a) => ({ ...a, fiche: true })); dire(!libre() ? "Référence trouvée. Vérifiez-la d'un coup d'œil." : "Référence trouvée. Je cherche l'article…");
+      if (libre()) recuperer(`https://doi.org/${d || doi}`);
+    } catch (x) {
+      if (n !== recherche.current) return;
+      if (doi && libre()) recuperer(`https://doi.org/${doi}`); // l'article peut exister même si la référence manque
+      dire(x.message === "absent" ? "Ce DOI n'est pas dans Crossref. Remplissez à la main." : x.message === "titre" ? "Aucune référence sûre pour ce titre. Essayez avec le DOI." : ENCADRE ? "La recherche en ligne est coupée dans cet aperçu. Elle marchera sur le site." : "Pas de réponse de Crossref. Vérifiez la connexion."); }
     setCherche(false);
   };
   useEffect(() => { if (ENCADRE) window.claude?.use?.("downloads").then((x) => { depot.current = x; }).catch(() => {}); }, []);
   const manque = [["note-titre", "titre", titre], ["note-auteurs", "auteurs", fiche.auteurs], ["note-source", "revue", fiche.source], ["note-annee", "année", fiche.annee]].filter((x) => !x[2].trim());
-  const enregistrer = async () => {
-    const nom = nommer(titre, s.debut);
+  const livrer = async (nom, octets, quoi) => {
     try {
-      const pdf = creerPdf({ titre, fiche, etat, temps: s.temps, debut: s.debut, lecteur: r.lecteur, prevu: r, signature: SIGNATURE, phases: PHASES, sections: SECTIONS });
-      if (bureau) { dire(`Enregistré : ${await bureau.enregistrer(nom, pdf)}`); return setEnregistre(nom); }
-      const blob = new Blob([pdf], { type: "application/pdf" });
-      if (ENCADRE) {
-        if (!depot.current) return dire("L'aperçu ne permet pas de télécharger ici. Utilisez le programme ou le site.");
-        await depot.current.save({ filename: nom, data: blob }); return dire("PDF téléchargé.");
+      if (bureau) { dire(`Enregistré : ${await bureau.enregistrer(nom, octets)}`); setEnregistre(nom); }
+      else {
+        const blob = new Blob([octets], { type: "application/pdf" }), f = new File([blob], nom, { type: "application/pdf" });
+        if (ENCADRE) {
+          if (!depot.current) return dire("L'aperçu ne permet pas de télécharger ici. Utilisez le programme ou le site.");
+          await depot.current.save({ filename: nom, data: blob });
+        } else {
+          const enregistrer = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nom; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); };
+          // Un PDF long à préparer fait expirer le droit de partager : on télécharge alors normalement
+          if (matchMedia("(pointer: coarse)").matches && navigator.canShare?.({ files: [f] })) await navigator.share({ files: [f] }).catch((x) => { if (x?.name !== "NotAllowedError") throw x; enregistrer(); });
+          else enregistrer();
+        }
+        dire("PDF téléchargé.");
       }
-      const f = new File([blob], nom, { type: "application/pdf" });
-      if (matchMedia("(pointer: coarse)").matches && navigator.canShare?.({ files: [f] })) return await navigator.share({ files: [f] });
-      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nom; a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 10000); dire("PDF téléchargé.");
+      setASauver((a) => ({ ...a, [quoi]: false })); setPris((x) => (quoi === "fiche" ? { ...x, fiche, m1: marques } : { ...x, pdf: true, m2: marques }));
+      const n = { ...retour, n: (retour.n || 0) + 1 }; setRetour(n);
+      if (!n.fini && n.n >= (n.seuil || 3)) setTimeout(() => { if (!document.querySelector("dialog[open], .guide, .accueil")) setAvisOuvert(true); }, 1200);
     } catch (x) { if (x?.name === "AbortError" || x?.code === "declined") return; dire("Le PDF n'a pas été enregistré. Réessayez."); }
+  };
+  const enregistrer = () => livrer(nommer("Fiche de lecture", titre), creerPdf({ titre, fiche, etat, temps: s.temps, debut: s.debut, lecteur: r.lecteur, prevu: r, phases: PHASES, sections: SECTIONS, marques, marqueurs: MARQUEURS }), "fiche");
+  const enregistrerAnnote = async () => {
+    setCharge(true); let octets;
+    try { octets = await pdf.moteur.annoter(pdf.octets, marques, { titre, sections: SECTIONS, lien: SITE, annexe: (x) => creerNotes({ marques, sections: SECTIONS, ...x }) }); }
+    catch (x) { console.warn(x); setCharge(false); return dire("Ce PDF est verrouillé contre les modifications. La fiche, elle, reste disponible."); }
+    setCharge(false); await livrer(nommer("Article annoté", titre || pdf.nom.replace(/\.pdf$/i, "")), octets, "pdf");
   };
   const ouvrirMini = async () => {
     if (mini) return mini.close();
@@ -503,49 +767,76 @@ function App() {
   useEffect(() => { const f = (ev) => clavier.current(ev); addEventListener("keydown", f); return () => removeEventListener("keydown", f); }, []);
   useEffect(() => {
     clavier.current = (ev) => {
-      if (accueil) return;
-      if (ev.key === "Escape" && notes && !fini && !dialogue.current?.open) { document.activeElement?.blur(); return setNotes(false); }
-      if (ev.ctrlKey || ev.metaKey || ev.altKey || dialogue.current?.open || /INPUT|BUTTON|TEXTAREA|SELECT/.test(ev.target.tagName) && (ev.target.tagName !== "BUTTON" || ev.key === " ")) return;
-      if (ev.key === " ") { ev.preventDefault(); jouer(); }
+      if (accueil || guide || avisOuvert || choixArticle.current?.open) return;
+      if (confirmer.current?.open || dialogue.current?.open) return;
+      if (ev.key === "Escape" && conseils) return setConseils(false);
+      if (ev.key === "Escape" && sonsOuvert) return setSonsOuvert(false);
+      if (ev.key === "Escape" && notes && !fini) { document.activeElement?.blur(); return setNotes(false); }
+      if (ev.ctrlKey || ev.metaKey || ev.altKey || /INPUT|BUTTON|TEXTAREA|SELECT|SUMMARY/.test(ev.target.tagName) && (ev.target.tagName !== "BUTTON" || ev.key === " ")) return;
+      if (ev.key === " ") ev.preventDefault();
+      if (ev.repeat) return; // une touche maintenue ne compte qu'une fois
+      if (ev.key === " ") jouer();
       if (ev.key.toLowerCase() === "f") basculerPlein();
       if (ev.key.toLowerCase() === "r") basculer();
-      if (ev.key.toLowerCase() === "n" && !fini && e.id !== "pause") { ev.preventDefault(); setNotes(true); }
+      if (ev.key.toLowerCase() === "n" && !fini && e.id !== "pause") { ev.preventDefault(); if (lecture) { setCote(true); setOnglet("fiche"); } else setNotes(true); }
+      if (ev.key.toLowerCase() === "t" && !fini) terminer();
+      if (lecture || ev.target.closest?.(".panneau-sons, [role=radiogroup]")) return; // les flèches tournent les pages
       if (ev.key === "Escape" && bureau && plein) bureau.plein(false);
       if (ev.key === "ArrowRight" && !fini) agir({ t: "aller", i: s.etape + 1, r });
       if (ev.key === "ArrowLeft" && s.etape > 0) agir({ t: "aller", i: s.etape - 1, r });
     };
   });
   // Programme Windows : icône près de l'horloge, pause qui passe devant, commandes à distance
-  const ordres = useRef({}); ordres.current = { jouer, mini: ouvrirMini, veille: () => actif && agir({ t: "stop" }) };
+  const ordres = useRef({}); ordres.current = { jouer, mini: ouvrirMini, veille: () => { setEcoute(false); if (actif) agir({ t: "stop" }); } };
   useEffect(() => bureau?.surOrdre((o) => ordres.current[o]?.()), []);
   useEffect(() => { bureau?.etat({ actif, fini, nom: e.nom, reste: fini ? "" : `${mm}:${ss}`, pause: e.id === "pause", titre }); }, [actif, s.etape, sec, titre]);
   useEffect(() => { if (s.cloche) bureau?.etape({ pause: e.id === "pause", fini, plein: r.pausePlein }); }, [s.cloche]);
   // En plein écran, les commandes s'effacent quand on lit
   useEffect(() => {
-    if (!plein || !actif || notes) return setCalme(false);
+    if (!plein || !actif || notes || lecture) return setCalme(false);
     let t; const b = () => { setCalme(false); clearTimeout(t); t = setTimeout(() => setCalme(true), 3500); };
     b(); addEventListener("pointermove", b); addEventListener("keydown", b);
     return () => { clearTimeout(t); removeEventListener("pointermove", b); removeEventListener("keydown", b); };
-  }, [plein, actif, notes]);
+  }, [plein, actif, notes, lecture]);
 
   const regler = (cle) => (v) => { const n = { ...r, [cle]: v }; agir({ t: "regler", avant: r, r: n }); setR(n); };
   const avant = useRef(fond), courant = useRef(fond);
   if (courant.current !== fond) { avant.current = courant.current; courant.current = fond; }
   const sablier = chrono ? { avance: (sec % 60) / 60, tour: Math.floor(sec / 60) } : { avance, tour: 0 }; // en chrono, il se retourne chaque minute
+  const passer = e.id === "pause" ? "Passer la pause" : s.etape === FIN - 1 ? "Terminer l'article" : "Étape suivante";
   const action = actif ? "Suspendre" : avance > 0 ? "Reprendre" : "Commencer";
+
+  // Le minuteur redessine l'application quatre fois par seconde. Le lecteur, lui, ne change qu'avec l'article et les marques :
+  // le redessiner sans cesse interrompait la sélection de texte.
+  const lecteur = useMemo(() => lecture && <Lecture key={pdf.nom + pdf.octets.length} doc={pdf.doc} moteurPdf={pdf.moteur} phase={fini ? "p3" : e.id} sections={SECTIONS} positionInitiale={position.current}
+    surPosition={(p) => { position.current = p; clearTimeout(attente.current); attente.current = setTimeout(() => sauver.current(), 500); }}
+    {...{ marques, setMarques, choisie, choisir, cible, dire, annuler }} peutAnnuler={passe.current.length > 0}
+    panneau={<button aria-pressed={cote} aria-label="Marques et fiche" title="Marques et fiche" onClick={() => setCote(!cote)}><Trace d={T.panneau} /></button>} />, [lecture, pdf, e.id, marques, choisie, cible, cote]);
+  const contenuCote = useMemo(() => lecture && (onglet === "marques" ? <Marques {...{ marques, setMarques, choisie, choisir, voir }} sections={SECTIONS} />
+    : <Notes phase={null} ouvert {...{ fiche, noter, titre, setTitre, chercher, cherche: cherche || charge, marques, voir }} />), [lecture, pdf, fini, onglet, marques, choisie, fiche, titre, cherche, charge]);
 
   if (accueil) return <Accueil {...{ Article, r, regler, Compteur, fermer: finAccueil }} />;
 
   return (
-    <div className={`app ${e.id} ${calme ? "calme" : ""}`} style={{ background: avant.current, "--sombre": sombre }}
+    <div className={`app ${e.id} ${decor ? `d-${decor.id}` : ""} ${calme ? "calme" : ""} ${lecture ? "lecture" : ""}`} style={{ background: avant.current, "--sombre": sombre }}
       onClick={(x) => { if (x.detail > 0) x.target.closest("button")?.blur(); }}>
       <div className="balayage" key={s.etape} style={{ background: fond }} />
-      {e.id === "pause" ? <Horizon avance={avance} /> : null}
+      {decor && <Decor key={decor.id} id={decor.id} avance={avance} />}
 
       <header>
+        {lecture && <div className="compact">
+          {fini ? <button className="second" onClick={() => setRelire(false)}>Revenir à la fiche</button> : <>
+            <Sablier key={sablier.tour} avance={sablier.avance} coule={actif} />
+            <div className="compact-temps"><span>{e.nom}{chrono && ", chrono"}</span><strong role="timer" aria-label={`${mm} minutes ${ss} secondes`}>{mm}:{ss}</strong></div>
+            <button className="rond" aria-label={action} title={`${action} (Espace)`} onClick={jouer}><Trace d={actif ? T.pause : T.jouer} t={22} /></button>
+            <button className="rond clair" aria-label={passer} title={`${passer} (T)`} onClick={terminer}><Trace d={T.passer} t={22} /><span>{passer}</span></button></>}
+        </div>}
         <textarea ref={champTitre} rows="1" className={titre.length > 130 ? "tres-long" : titre.length > 65 ? "long" : ""} value={titre} onChange={(x) => setTitre(x.target.value.replace(/\s*\n\s*/g, " "))} onKeyDown={(x) => { if (x.key === "Enter") { x.preventDefault(); x.target.blur(); } }} placeholder="Titre de l'article à lire" aria-label="Titre de l'article" maxLength={400} />
         <nav className="efface">
-          <Bouton label={r.son ? "Couper le son" : "Activer le son"} d={r.son ? I.son : I.muet} onClick={() => regler("son")(!r.son)} />
+          {pdf && !fini && e.id !== "pause" && <button className="ico" aria-label={lecture ? "Grand minuteur" : "Revenir à l'article"} title={lecture ? "Grand minuteur" : "Revenir à l'article"} onClick={() => setGrand(lecture)}><Trace d={lecture ? T.grand : T.livre} t={22} /></button>}
+          {decor && <button className="ico" aria-label="Changer l'ambiance de la pause" title={`Ambiance : ${decor.nom}. Cliquez pour changer`} onClick={() => { const k = s.etape === 1 ? 0 : 1, d = [...(r.decors || [0, 1])]; d[k] = (d[k] + 1) % DECORS.length; regler("decors")(d); }}><Trace d={T.ambiance} t={22} /></button>}
+          {!fini && e.id !== "pause" && <button className="ico bouton-conseils" aria-label="Conseils de lecture" title="Comment bien lire cette partie" aria-expanded={conseils} onClick={(x) => { declencheur.current = x.detail ? null : x.currentTarget; setSonsOuvert(false); setConseils(!conseils); }}><Trace d={T.ampoule} t={22} /></button>}
+          <button className="ico bouton-sons" aria-label="Sons" title="Sons et ambiances" aria-expanded={sonsOuvert} onClick={(x) => { declencheur.current = x.detail ? null : x.currentTarget; preparerSon(); setConseils(false); setSonsOuvert(!sonsOuvert); }}><Icone d={r.son && r.sons.length ? I.son : I.muet} /></button>
           {!fini && <button className="ico" aria-pressed={chrono} aria-label="Mode chrono (R)" title={chrono ? "Revenir au Pomodoro (R)" : "Passer en chrono, sans limite (R)"} onClick={basculer}><Icone d={I.inverse} /></button>}
           {(bureau || window.documentPictureInPicture) && <Bouton label="Mini-fenêtre flottante" d={I.mini} onClick={ouvrirMini} />}
           <Bouton label="Réglages" d={I.regl} onClick={() => dialogue.current.showModal()} />
@@ -553,12 +844,20 @@ function App() {
         </nav>
       </header>
 
-      <main>
+      {lecture && <main className={`atelier ${cote ? "" : "seul"}`}>
+        {lecteur}
+        {cote && <aside aria-label="Marques et fiche">
+          <div className="onglets" role="tablist">{[["marques", `Marques${marques.length ? ` (${marques.length})` : ""}`], ["fiche", "Fiche"]].map(([k, n]) => <button key={k} role="tab" aria-selected={onglet === k} onClick={() => setOnglet(k)}>{n}</button>)}<button className="fermer-cote" aria-label="Fermer le panneau" onClick={() => setCote(false)}>Fermer</button></div>
+          <div className="contenu-cote">{contenuCote}</div>
+          {!fini && <div className="vitrine" style={{ background: fond }}><p>{e.question}</p><div className="vitrine-page"><Article etape={s.etape} avance={avance} ecarte={s.ecarte} vue={0.24} /></div></div>}
+        </aside>}
+      </main>}
+      {!lecture && <main>
         <section className="texte" key={s.etape}>
           <h1>{e.nom}{chrono && " "}{chrono && <small>chrono</small>}</h1>
           {!fini && <div className={`temps ${mm.length > 2 ? "long" : ""}`} role="timer" aria-label={`${mm} minutes ${ss} secondes`}><b><span key={mm}>{mm}</span></b>
             <div className="cote"><i className={actif && !chrono && sec <= 10 ? "bientot" : ""}><span key={!chrono && sec <= 10 ? sec : "x"}>{ss}</span></i><Sablier key={sablier.tour} avance={sablier.avance} coule={actif} /></div></div>}
-          {!fini && <><p className="but">{e.but}</p><p className="question">{e.question}</p></>}
+          {!fini && <><p className="but">{decor ? decor.but : e.but}</p><p className="question">{e.question}</p></>}
           {fini && <div className="fiche">
             <dl className="bilan" aria-label="Bilan du temps">{[...PHASES, { id: "pause", nom: "Pauses" }].map((p) => { const m = Math.round(s.temps[p.id] / 60000), plus = p.id === "pause" ? 0 : m - r[p.id]; return (
               <div key={p.id} className={`t-${p.id}`}><dt>{p.nom}</dt><dd>{s.temps[p.id] > 0 && m === 0 ? "< 1" : m} min</dd><dd className="prevu">{p.id === "pause" ? "au total" : `prévu ${r[p.id]}${plus > 0 ? `, +${plus}` : ""}`}</dd></div>); })}</dl>
@@ -566,22 +865,34 @@ function App() {
             <div className="pertinence" role="radiogroup" aria-label="Pertinence pour la thèse, sur 5"><span>Pertinence</span>{[1, 2, 3, 4, 5].map((n) => <button key={n} role="radio" aria-checked={fiche.note === n} aria-label={`${n} sur 5`} className={n <= fiche.note ? "oui" : ""} onClick={() => noter("note", fiche.note === n ? 0 : n)}>{n}</button>)}</div>
             <textarea id="fiche-idee" rows="3" value={fiche.idee} onChange={(x) => noter("idee", x.target.value)} placeholder={etat === "Écarté" ? "Pourquoi l'écarter, en une phrase" : "L'idée clé, en une phrase"} aria-label="Idée clé" />
           </div>}
-          {fini && manque.length > 0 && <button className="manque" onClick={() => { const c = document.getElementById(manque[0][0]); c?.scrollIntoView({ block: "center" }); c?.focus(); }}>À compléter avant le PDF : {manque.map((x) => x[1]).join(", ")}</button>}
+          {fini && manque.length > 0 && <button className="manque" onClick={() => { const c = document.getElementById(manque[0][0]); c?.scrollIntoView({ block: "center" }); c?.focus(); }}>À compléter dans la fiche : {manque.map((x) => x[1]).join(", ")}</button>}
           <div className="actions efface">
             {chrono && actif && <button className="principal" onClick={terminer}>{e.id === "pause" ? "Fin de pause" : "Terminé"}</button>}
             {!fini && <button className={chrono && actif ? "second" : "principal"} onClick={jouer}>{action}</button>}
             {!fini && e.id !== "pause" && <button className="second" aria-expanded={notes} onClick={() => setNotes(!notes)}>{notes ? "Fermer la fiche" : "Noter"}</button>}
-            {s.etape === 1 && <button className="second" onClick={() => { agir({ t: "ecarter" }); noter("etat", "Écarté"); }}>Écarter l'article</button>}
-            {fini && <><button className="principal" onClick={enregistrer}>Télécharger le PDF</button>
-              {bureau && enregistre && <button className="second" onClick={() => bureau.ouvrir(enregistre)}>Ouvrir</button>}
-              <button className="second" onClick={suivant}>Article suivant</button></>}
+            {!fini && !(chrono && actif) && <button className="second" title="T" onClick={terminer}>{passer}</button>}
+            {s.etape === 1 && <button className="second" onClick={() => { agir({ t: "ecarter" }); noter("etat", ""); }}>Écarter l'article</button>}
+            {fini && <>
+              <div className={`emporter-liste ${pdf ? "" : "seule"}`}>
+                <button className="emporter" onClick={enregistrer}><Vignette type="fiche" /><span><b>Télécharger la fiche</b><small>Synthèse, citations et référence</small></span><i className={pris.fiche === fiche && pris.m1 === marques ? "fait" : ""}><Trace d={pris.fiche === fiche && pris.m1 === marques ? T.fait : T.telecharger} t={22} /></i></button>
+                {pdf && <button className="emporter annote" disabled={charge} onClick={enregistrerAnnote}><Vignette type="article" /><span><b>{charge ? "Préparation…" : "Télécharger l'article annoté"}</b><small>{marques.length ? `${marques.length} marque${marques.length > 1 ? "s" : ""} dans le PDF` : "Aucune marque pour l'instant"}</small></span><i className={pris.pdf && pris.m2 === marques ? "fait" : ""}><Trace d={pris.pdf && pris.m2 === marques ? T.fait : T.telecharger} t={22} /></i></button>}
+              </div>
+              <div className="suites">
+                {pdf && <button onClick={() => setRelire(true)}><Trace d={T.livre} t={20} />Relire l'article</button>}
+                {bureau && enregistre && <button onClick={() => bureau.ouvrir(enregistre)}>Ouvrir le PDF</button>}
+                <button onClick={suivant}>Article suivant<Trace d={T.passer} t={20} /></button>
+              </div></>}
           </div>
         </section>
         {e.id !== "pause" && <div className={`scene ${notes || fini ? "avec-notes" : ""}`}>
           <Article etape={s.etape} avance={avance} ecarte={s.ecarte} />
-          {(notes || fini) && <Notes key={e.id} phase={fini ? null : e.id} {...{ fiche, noter, titre, setTitre, chercher, cherche }} fermer={fini ? null : () => setNotes(false)} />}
+          {(notes || fini) && <Notes key={e.id} ouvert={!!pdf} phase={fini ? null : e.id} {...{ fiche, noter, titre, setTitre, chercher, cherche: cherche || charge }} marques={marques} voir={pdf ? voir : null} fermer={fini ? null : () => setNotes(false)} />}
+          {!notes && !fini && !pdf && <button className={`ouvrir-pdf ${avance > 0 || s.etape > 0 ? "range" : ""}`} disabled={charge} onClick={() => choixPdf.current.click()}><Trace d={T.livre} t={26} /><span><b>{charge ? "Ouverture…" : "Ouvrir l'article en PDF"}</b><small>ou déposez-le ici</small></span></button>}
+          {!notes && !fini && !pdf && <form className={`ouvrir-lien ${avance > 0 || s.etape > 0 ? "range" : ""}`} onSubmit={ouvrirLien}><input id="lien-article" value={lien} onChange={(x) => setLien(x.target.value)} placeholder="ou collez un lien, un DOI" aria-label="Lien ou DOI de l'article" enterKeyHint="go" /><button disabled={charge || !lien.trim()}>Lire</button></form>}
         </div>}
-      </main>
+      </main>}
+      <input ref={choixPdf} type="file" accept="application/pdf,.pdf" hidden onChange={(x) => { const f = x.target.files[0]; x.target.value = ""; ouvrirFichier(f); }} />
+      {survol && <div className="depose">Déposez l'article ici</div>}
 
       <footer>
         {ETAPES.map((x, i) => {
@@ -590,11 +901,12 @@ function App() {
             <button key={i} className={`seg s-${x.id}`} style={{ flexGrow: r[x.id] }} aria-current={i === s.etape ? "step" : undefined}
               aria-label={`${x.nom}, ${r[x.id]} minutes`} onClick={() => agir({ t: "aller", i, r })}>
               <span className="barre"><span style={{ transform: `scaleX(${q})` }} /></span>
+              {lecture && !fini && i === s.etape && <svg className="petit-feutre" style={{ left: `${q * 100}%` }} viewBox="0 0 30 80" aria-hidden="true"><path d="M9 79 L20 74 L22 58 H8Z" fill={{ p1: "#E5B800", p2: "#3FBF8A", p3: "#E0246A" }[x.id]} /><path d="M7 58 H23 L28 42 H2Z" fill="#1A1F2B" /><rect x="2" width="26" height="42" rx="4" fill={{ p1: "#FFD93B", p2: "#8CEBC0", p3: "#FF9CC0" }[x.id]} /></svg>}
               <span className="nom">{x.id === "pause" ? null : <>{x.nom} </>}<em>{r[x.id]}<small> min</small></em></span>
             </button>
           );
         })}
-        <button className="seg s-pdf" aria-current={fini ? "step" : undefined} aria-label="Fiche PDF : terminer et télécharger" title="Terminer l'article et télécharger sa fiche" onClick={() => agir({ t: "aller", i: FIN, r })}>
+        <button className="seg s-pdf" aria-current={fini ? "step" : undefined} aria-label="Fiche PDF : terminer et télécharger" title="Terminer l'article et télécharger sa fiche" onClick={() => { setRelire(false); agir({ t: "aller", i: FIN, r }); }}>
           <span className="barre"><span style={{ transform: `scaleX(${fini ? 1 : 0})` }} /></span><span className="nom">PDF</span>
         </button>
         <span className="signature"><Logo />{SIGNATURE}</span>
@@ -610,30 +922,46 @@ function App() {
           <Choix label="Enchaîner les étapes" v={r.auto} set={regler("auto")} />
           <Choix label="Plein écran au démarrage" v={r.plein} set={regler("plein")} />
           {bureau && <Choix label="Pause affichée en plein écran" v={r.pausePlein} set={regler("pausePlein")} />}
-          <Choix label="Son" v={r.son} set={regler("son")} />
-          <Choix label="Tic-tac de l'horloge" v={r.tictac} set={regler("tictac")} />
-          <label className="reglage"><span>Rythme de l'horloge</span>
-            <select value={r.horloge} onChange={(x) => { const h = x.target.value; regler("horloge")(h); if (!actif) { taireTic(); essayerTic(h); } }}>
-              {Object.entries(HORLOGES).map(([k, h]) => <option key={k} value={k}>{h.nom}</option>)}
-            </select></label>
-          <label className="reglage"><span>Volume</span><input type="range" min="5" max="100" step="5" value={r.volume} onChange={(x) => regler("volume")(+x.target.value)} /></label>
-          <div className="ecoutes">
-            <button className="ecouter" onClick={() => { taireTic(); essayerTic(r.horloge); }}>Écouter le tic-tac</button>
-            <button className="ecouter" onClick={() => { preparerSon(); sonner([523, 784]); }}>Écouter le signal</button>
-          </div>
+          <div className="ecoutes"><button className="ecouter" onClick={() => { dialogue.current.close(); preparerSon(); setSonsOuvert(true); }}>Choisir les sons</button></div>
           <label className="reglage"><span>Votre nom sur le PDF</span><input className="nom-pdf" value={r.lecteur} maxLength={60} onChange={(x) => regler("lecteur")(x.target.value)} /></label>
-          <p>Espace : démarrer ou suspendre. N : noter. R : chrono. F : plein écran. Flèches : changer d'étape.</p>
-          <button className="principal" onClick={() => dialogue.current.close()}>Fermer</button>
-          <button className="revoir" onClick={() => { dialogue.current.close(); if (actif) agir({ t: "stop" }); setAccueil(true); }}>Revoir la présentation</button>
+          <p>Espace : démarrer ou suspendre. T : étape suivante. N : noter. R : chrono. F : plein écran. Flèches : changer d'étape, ou de page dans l'article. Sur une sélection : H surligner, E passage clé, G garde-fou.</p>
+          <div className="pile">{pdf && <button className="ecouter" onClick={() => { dialogue.current.close(); choixArticle.current.showModal(); }}>Ouvrir un autre article</button>}
+          <button className="ecouter" onClick={() => { dialogue.current.close(); setAvisOuvert(true); }}>Donner mon avis</button>
+          <button className="principal" onClick={() => dialogue.current.close()}>Fermer</button></div>
+          <button className="revoir" onClick={() => { dialogue.current.close(); setEcoute(false); if (actif) agir({ t: "stop" }); setAccueil(true); }}>Revoir la présentation</button>
+          <button className="revoir" onClick={() => { dialogue.current.close(); setEcoute(false); if (actif) agir({ t: "stop" }); setGuide(true); }}>Refaire la visite guidée</button>
           <p className="droits"><Logo />{SIGNATURE}</p>
         </div>
       </dialog>
+
+      {conseils && !fini && e.id !== "pause" && <Conseils key={e.id} phase={e.id} type={fiche.type} fermer={() => setConseils(false)} />}
+      {sonsOuvert && <div className="panneau-sons" tabIndex="-1" role="dialog" aria-label="Sons et ambiances">
+        <div className="sons-tete"><h2>Sons</h2><label><span>{r.son ? "Activés" : "Coupés"}</span><input type="checkbox" role="switch" checked={r.son} aria-label="Activer les sons" onChange={(x) => { preparerSon(); setEcoute(x.target.checked); regler("son")(x.target.checked); }} /></label></div>
+        <div className="tuiles">{Object.entries(SONS).map(([k, x]) => { const mis = r.sons.includes(k); return <button key={k} aria-pressed={mis} onClick={() => {
+          preparerSon(); setEcoute(true); setR({ ...r, son: true, sons: [k] });
+        }}><Icone d={x.trait} />{x.nom}</button>; })}</div>
+        <p>Un seul son à la fois, pendant la lecture comme pendant les pauses, même sans lancer le minuteur.</p>
+        <label className="reglage"><span>Volume</span><input type="range" min="5" max="100" step="5" value={r.volume} onChange={(x) => regler("volume")(+x.target.value)} /></label>
+        {r.sons.includes("horloge") && <label className="reglage"><span>Rythme du tic-tac</span><select value={r.horloge} onChange={(x) => { preparerSon(); regler("horloge")(x.target.value); }}>{Object.entries(HORLOGES).map(([k, h]) => <option key={k} value={k}>{h.nom}</option>)}</select></label>}
+        <div className="ecoutes"><button className="ecouter" onClick={() => { preparerSon(); sonner([523, 784]); }}>Signal de fin</button><button className="ecouter plein" onClick={() => setSonsOuvert(false)}>Fermer</button></div>
+        <details><summary>Crédits des sons</summary><p>{CREDITS}</p></details>
+      </div>}
+      {guide && <Guide etapes={visite} fermer={finGuide} />}
+
+      <dialog ref={choixArticle} className="confirme" onClick={(x) => x.target === choixArticle.current && choixArticle.current.close()}><div className="boite"><h2>Ouvrir un article</h2>
+        <button className="principal" onClick={() => choixPdf.current.click()}>Choisir un fichier PDF</button>
+        <form className="ouvrir-lien fixe" onSubmit={ouvrirLien}><input value={lien} onChange={(x) => setLien(x.target.value)} placeholder="ou collez un lien, un DOI" aria-label="Lien ou DOI" /><button disabled={charge || !lien.trim()}>Lire</button></form>
+        <div className="ecoutes"><button className="ecouter" onClick={() => choixArticle.current.close()}>Annuler</button></div></div></dialog>
+      {avisOuvert && <Avis dire={dire} fermer={(suite) => { setAvisOuvert(false); setRetour((x) => (suite === "fini" ? { ...x, fini: true } : { ...x, seuil: (x.n || 0) + 5 })); }} />}
+
+      <dialog ref={confirmer} className="confirme" onClose={() => setQuestion(null)}>{question && <div className="boite"><h2>{question.titre}</h2><p>{question.texte}</p>
+        <div className="ecoutes"><button className="ecouter" onClick={() => confirmer.current.close()}>{question.faire ? "Annuler" : "Fermer"}</button>{question.lien && <a className="ecouter" href={question.lien} target="_blank" rel="noopener noreferrer">Ouvrir sa page</a>}{question.ajouter ? <button className="principal" onClick={() => { confirmer.current.close(); choixPdf.current.click(); }}>Ajouter le PDF</button> : question.faire && <button className="principal" onClick={() => { confirmer.current.close(); question.faire(); }}>{question.oui}</button>}</div></div>}</dialog>
 
       {mini && createPortal(
         <div className={`mini ${e.id}`} style={{ background: sombre }}>
           {!fini && <Sablier key={sablier.tour} avance={sablier.avance} coule={actif} />}
           <div className="mini-temps"><span>{e.nom}</span><strong>{fini ? "Fin" : `${mm}:${ss}`}</strong></div>
-          <div className="mini-actions">{chrono && actif ? <button onClick={terminer}>Terminé</button> : !fini && <button onClick={jouer}>{action}</button>}
+          <div className="mini-actions">{chrono && actif ? <button onClick={terminer}>Terminé</button> : !fini && <><button onClick={jouer}>{action}</button>{!bureau && <button onClick={terminer}>Passer</button>}</>}
             {bureau && <button onClick={() => { bureau.montrer(); mini.close(); }}>Agrandir</button>}</div>
           <span className="fil"><span style={{ transform: `scaleX(${avance})` }} /></span>
         </div>, mini.document.body)}

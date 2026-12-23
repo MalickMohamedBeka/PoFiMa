@@ -1,6 +1,6 @@
 // PoFiMa : fenêtre, icône près de l'horloge, mini-fenêtre, fiches PDF
 const { app, BrowserWindow, Tray, Menu, ipcMain, shell, screen, globalShortcut, powerSaveBlocker, Notification, nativeImage, powerMonitor } = require("electron");
-const path = require("path"), fs = require("fs");
+const path = require("path"), fs = require("fs"), dns = require("dns").promises, net = require("net");
 
 app.commandLine.appendSwitch("autoplay-policy", "no-user-gesture-required");
 app.setAppUserModelId("ma.uib.pofima");
@@ -42,8 +42,9 @@ function creer() {
   });
   // Aucune page externe : seule la mini-fenêtre peut s'ouvrir
   win.webContents.on("will-navigate", (e) => e.preventDefault());
-  win.webContents.session.setPermissionRequestHandler((_w, p, ok) => ok(["fullscreen", "screen-wake-lock"].includes(p)));
+  win.webContents.session.setPermissionRequestHandler((_w, p, ok) => ok(["fullscreen", "screen-wake-lock", "clipboard-sanitized-write"].includes(p)));
   win.webContents.setWindowOpenHandler(({ url, frameName }) => {
+    if (/^(https?:|mailto:)/i.test(url)) { shell.openExternal(url); return { action: "deny" }; } // le navigateur ou la messagerie de l'utilisateur
     if (url !== "about:blank" || frameName !== "mini") return { action: "deny" };
     const { workArea: z } = screen.getDisplayMatching(win.getBounds());
     return { action: "allow", overrideBrowserWindowOptions: {
@@ -102,17 +103,28 @@ ipcMain.on("etape", (e, n) => {
   } else if (n.fini) montrer();
 });
 const nomPdf = (nom) => {
-  const propre = path.basename(String(nom)).replace(/[^\w.-]/g, "").slice(0, 110);
-  if (!/^[\w-][\w.-]*\.pdf$/.test(propre)) throw new Error("nom invalide");
+  const propre = path.basename(String(nom)).replace(/[\u0000-\u001f<>:"/\\|?*]/g, "").slice(0, 160);
+  if (!/^[^.\s].*\.pdf$/.test(propre)) throw new Error("nom invalide");
   return propre;
 };
 ipcMain.handle("enregistrer", (e, nom, octets) => {
   if (!deNous(e)) throw new Error("refusé");
   const propre = nomPdf(nom), b = Buffer.from(octets);
-  if (b.length > 2e7 || b.subarray(0, 5).toString() !== "%PDF-") throw new Error("PDF invalide");
+  if (b.length > 2e8 || b.subarray(0, 5).toString() !== "%PDF-") throw new Error("PDF invalide");
   fs.writeFileSync(path.join(dossier(), propre), b);
   return `Documents > PoFiMa > ${propre}`;
 });
+// Ici, contrairement au site, le réseau local est à portée : un nom public qui mène chez l'utilisateur est refusé
+const prive = new net.BlockList();
+for (const [a, n] of [["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.168.0.0", 16], ["224.0.0.0", 3]]) prive.addSubnet(a, n, "ipv4");
+for (const [a, n] of [["::", 127], ["fc00::", 7], ["fe80::", 10], ["ff00::", 8]]) prive.addSubnet(a, n, "ipv6");
+const chercher = async (u, o) => {
+  const l = await dns.lookup(new URL(u).hostname, { all: true });
+  if (l.some((x) => prive.check(x.address, `ipv${x.family}`))) throw Object.assign(new Error("adresse"), { code: "adresse" });
+  return fetch(u, o);
+};
+ipcMain.handle("article", async (e, lien) => { if (!deNous(e)) throw new Error("refusé"); try { const { trouverArticle } = await import("./trouver-article.mjs"); const a = await trouverArticle(lien, chercher); return { octets: a.octets, nom: a.nom }; } catch (x) { return { code: x.code || "absent" }; } });
+ipcMain.handle("son", (e, nom) => { if (!deNous(e) || !/^[a-z]+$/.test(nom)) throw new Error("refusé"); return fs.readFileSync(path.join(__dirname, "sons", `${nom}.mp3`)); });
 ipcMain.on("ouvrir", (e, nom) => { if (deNous(e)) shell.openPath(path.join(dossier(), nomPdf(nom))); });
 
 if (premier) {

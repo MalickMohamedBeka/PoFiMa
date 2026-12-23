@@ -3,19 +3,37 @@ import { build } from "esbuild";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 
+// Le moteur PDF embarque son ouvrier, ses polices et ses décodeurs d'images
+const embarquer = { name: "embarquer", setup(b) {
+  b.onResolve({ filter: /^(texte|ressources):/ }, (a) => ({ path: a.path, namespace: "embarque" }));
+  b.onLoad({ filter: /.*/, namespace: "embarque" }, (a) => {
+    if (a.path.startsWith("texte:")) return { contents: fs.readFileSync(`node_modules/${a.path.slice(6)}`, "utf8"), loader: "text" };
+    const o = {}, r = "node_modules/pdfjs-dist/";
+    for (const f of fs.readdirSync(`${r}standard_fonts`)) if (/\.(pfb|ttf)$/.test(f)) o[f] = fs.readFileSync(`${r}standard_fonts/${f}`).toString("base64");
+    for (const f of ["jbig2.wasm", "openjpeg.wasm", "qcms_bg.wasm"]) o[f] = fs.readFileSync(`${r}wasm/${f}`).toString("base64");
+    return { contents: JSON.stringify(o), loader: "json" };
+  });
+} };
+const { outputFiles: [moteur] } = await build({ entryPoints: ["src/lecteur.js"], bundle: true, minify: true, write: false, format: "iife", globalName: "PoFiMaLecteur", target: "es2022", plugins: [embarquer], loader: { ".b64": "text" }, logOverride: { "empty-import-meta": "silent" } });
+
+const versionMoteur = createHash("sha1").update(moteur.text).digest("hex").slice(0, 10);
 const { outputFiles: [sortie] } = await build({
   entryPoints: ["src/app.jsx"], bundle: true, minify: true, write: false, jsx: "automatic", target: "es2020",
   loader: { ".b64": "text" }, define: { "process.env.NODE_ENV": '"production"' }, external: ["html2canvas", "dompurify", "canvg"],
 });
-const js = sortie.text, css = fs.readFileSync("src/style.css", "utf8");
+const js = sortie.text.replaceAll("VERSION_MOTEUR", versionMoteur), css = fs.readFileSync("src/style.css", "utf8");
 const police = (src) => `@font-face{font-family:"Archivo";src:url(${src}) format("woff2");font-weight:100 900;font-stretch:62% 125%;font-display:swap}\n`;
 
 fs.rmSync("dist", { recursive: true, force: true });
 fs.cpSync("public", "dist", { recursive: true });
 fs.writeFileSync("dist/app.js", js);
+fs.writeFileSync("dist/lecteur.js", moteur.text);
+fs.writeFileSync("windows/app/lecteur.js", moteur.text);
+fs.copyFileSync("src/trouver-article.mjs", "windows/app/trouver-article.mjs");
+fs.cpSync("public/sons", "windows/app/sons", { recursive: true });
 fs.writeFileSync("dist/style.css", police("archivo.woff2") + css);
-const version = createHash("sha1").update(js + css + fs.readFileSync("dist/index.html")).digest("hex").slice(0, 10);
-fs.writeFileSync("dist/sw.js", fs.readFileSync("public/sw.js", "utf8").replace("VERSION", version));
+const version = createHash("sha1").update(js + moteur.text + css + fs.readFileSync("dist/index.html")).digest("hex").slice(0, 10);
+fs.writeFileSync("dist/sw.js", fs.readFileSync("public/sw.js", "utf8").replace("VERSION_MOTEUR", versionMoteur).replace("VERSION", version));
 
 const woff = fs.readFileSync("public/archivo.woff2").toString("base64");
 const recherche = "PoFiMa, minuteur Pomodoro pour lire un article scientifique en trois phases : survoler, lire, critiquer. Une feuille se surligne au fil du temps, un sablier s'écoule, et une fiche de lecture en PDF sort à la fin. Mode chrono, plein écran, durées réglables. Pomodoro timer, focus timer, reading notes.";

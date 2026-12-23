@@ -7,6 +7,8 @@ contextBridge.exposeInMainWorld("bureau", {
   etat: (e) => ipcRenderer.send("etat", e),
   etape: (e) => ipcRenderer.send("etape", e),
   enregistrer: (nom, texte) => ipcRenderer.invoke("enregistrer", nom, texte),
+  article: (lien) => ipcRenderer.invoke("article", String(lien)),
+  son: (nom) => ipcRenderer.invoke("son", nom),
   ouvrir: (nom) => ipcRenderer.send("ouvrir", nom),
   surPlein: (f) => ecoute("plein", f),
   surOrdre: (f) => ecoute("ordre", f),

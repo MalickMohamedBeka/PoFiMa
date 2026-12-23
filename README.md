@@ -1,6 +1,11 @@
 # PoFiMa
 
-Lire un article scientifique en trois phases (survoler, lire, critiquer), au rythme d'un Pomodoro ou d'un chrono, et repartir avec une fiche de lecture en PDF.
+Lire un article scientifique en trois phases (survoler, lire, critiquer), au rythme d'un Pomodoro ou d'un chrono, et repartir avec une fiche de lecture et l'article annoté en PDF.
+
+- Ouvrir un article : fichier PDF, lien ou DOI (en accès libre)
+- Surligner, poser des marqueurs, écrire des notes, envoyer un passage dans la bonne section de la fiche
+- Conseils de lecture pour chaque phase, pauses illustrées, sons de concentration
+- Deux PDF à la fin : la fiche de lecture et l'article annoté
 
 **Site : https://pofima.pages.dev**
 
@@ -13,7 +18,7 @@ npm ci
 npm run build
 ```
 
-Le site est fabriqué dans `dist/`. Il n'a ni serveur ni base de données : les notes restent sur l'appareil du lecteur.
+Le site est fabriqué dans `dist/`. Il n'a pas de base de données : les articles et les notes restent sur l'appareil du lecteur. Une seule fonction tourne en ligne, `functions/api/article.js` : elle va chercher le PDF en accès libre d'un lien ou d'un DOI, et ne garde rien.
 
 ### Mise en ligne
 
@@ -34,7 +39,11 @@ Le programme arrive dans `windows/sortie/PoFiMa`. Avec [NSIS](https://nsis.sourc
 |---|---|
 | `src/app.jsx` | Minuteur, phases, réglages, fiche |
 | `src/accueil.jsx` | Présentation du premier lancement |
-| `src/fiche-pdf.js` | Mise en page du PDF |
+| `src/lecture.jsx`, `src/lecteur.js` | Lecture du PDF, marques, article annoté |
+| `src/trouver-article.mjs` | Recherche du PDF en accès libre |
+| `src/pauses.jsx`, `src/ambiances.js` | Pauses illustrées, sons |
+| `src/conseils.jsx`, `src/guide.jsx` | Conseils de lecture, visite guidée |
+| `src/fiche-pdf.js` | Mise en page de la fiche |
 | `src/marque.js` | Nom, logo, couleurs |
 | `public/` | Page, icônes, règles de sécurité, mode hors ligne |
 | `windows/` | Programme et installateur Windows |
@@ -42,5 +51,9 @@ Le programme arrive dans `windows/sortie/PoFiMa`. Avec [NSIS](https://nsis.sourc
 ## Crédits
 
 - Tic-tac : cmorris035, [Freesound 202932](https://freesound.org/people/cmorris035/sounds/202932/), CC0
+- Ambiances (raccourcies et adaptées) : pluie, alex36917 ; orage, digifishmusic ; vagues, Luftrum, [Freesound](https://freesound.org), CC BY ; ruisseau, gluckose ; forêt, kvgarlic ; vent, felix.blume, CC0 ; feu, ezwa ; nuit, Lisa Redfern ; café, stephan, [SoundBible](https://soundbible.com), domaine public. Sélection du projet [Blanket](https://github.com/rafaelmardojai/blanket)
+- Piano : Salamander Grand Piano V3, Alexander Holm, CC BY 3.0
+- Lecture et écriture des PDF : PDF.js (Apache 2.0) et pdf-lib (MIT)
 - Polices : Archivo et IBM Plex Sans, SIL Open Font License
-- Références : [Crossref](https://www.crossref.org), interrogé seulement quand on clique sur « Remplir »
+- Références : [Crossref](https://www.crossref.org), interrogé seulement quand on cherche une référence ; accès libre : [OpenAlex](https://openalex.org)
+- Conseils de lecture inspirés de S. Keshav, « How to Read a Paper », 2007

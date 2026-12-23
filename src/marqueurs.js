@@ -1,0 +1,17 @@
+// Marqueurs dessinés sur une grille de 24 : forme pleine, trait, ou glyphe plein.
+// Les mêmes tracés servent à l'écran et dans le PDF exporté.
+const ROND = "M12 2C17.52 2 22 6.48 22 12C22 17.52 17.52 22 12 22C6.48 22 2 17.52 2 12C2 6.48 6.48 2 12 2Z";
+export const MARQUEURS = {
+  etoile: { nom: "Passage clé", couleur: "#FFD93B", forme: "M12 2L15 8.6L22.2 9.4L16.9 14.3L18.4 21.4L12 17.8L5.6 21.4L7.1 14.3L1.8 9.4L9 8.6Z" },
+  garde: { nom: "Garde-fou", couleur: "#FF9F43", forme: "M12 2.5L22.8 21H1.2Z", trait: "M12 9.2L12 14.4M12 17.6L12 17.7" },
+  question: { nom: "À éclaircir", couleur: "#7CC4FF", forme: ROND, trait: "M9 9.6C9 6.2 15 6.2 15 9.6C15 11.8 12 11.8 12 14M12 17.2L12 17.3" },
+  citer: { nom: "À citer", couleur: "#C9A7FF", forme: ROND, plein: "M6.5 16L6.5 12C6.5 9.6 7.8 8.2 10.4 8L10.4 9.8C9.3 10 8.8 10.7 8.8 12L10.6 12L10.6 16ZM13.2 16L13.2 12C13.2 9.6 14.5 8.2 17.1 8L17.1 9.8C16 10 15.5 10.7 15.5 12L17.3 12L17.3 16Z" },
+  suivre: { nom: "À suivre", couleur: "#FFFFFF", forme: ROND, trait: "M8.2 15.8L15.8 8.2M9.6 8.2L15.8 8.2L15.8 14.4" },
+};
+// Deux langages visuels. Surlignage libre : aplat vif, comme un feutre.
+export const COULEURS = { "#FFE500": "Jaune", "#FFA31A": "Orange", "#FF6B5E": "Rouge", "#FF7AD1": "Rose", "#B98CFF": "Violet", "#5FA8FF": "Bleu", "#2FDDE8": "Turquoise", "#3FD97A": "Vert", "#B8E600": "Anis", "#B3BCC8": "Gris" };
+export const FEUTRES = { p1: "#FFE500", p2: "#3FD97A", p3: "#FF7AD1" }; // couleur par défaut du surlignage libre, selon la phase
+// Passage envoyé dans une section de la fiche : fond pâle et souligné franc, une couleur par section
+export const TEINTES_SECTION = { probleme: { fond: "#FBE3C6", trait: "#C2570C" }, contribution: { fond: "#E7DDFC", trait: "#6D28D9" }, methode: { fond: "#CDEFF5", trait: "#0E7490" }, resultats: { fond: "#D2F1DA", trait: "#15803D" }, limites: { fond: "#FBD7DE", trait: "#BE123C" }, perspectives: { fond: "#D5E1FC", trait: "#1D4ED8" }, these: { fond: "#EADCCB", trait: "#6B4423" } };
+export const teinte = (m) => TEINTES_SECTION[m.section]?.fond || m.couleur || FEUTRES[m.phase]; // couleur de fond
+export const trait = (m) => TEINTES_SECTION[m.section]?.trait || null; // couleur du souligné, seulement pour une section
