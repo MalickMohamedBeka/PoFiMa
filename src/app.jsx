@@ -135,7 +135,7 @@ let audio, sortie, busTic, battements = null, dernierTic = 0, dernierSon = 0, ni
 function preparerSon() {
   try {
     if (!audio) {
-      audio = new (window.AudioContext || window.webkitAudioContext)();
+      audio = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "playback" }); // grande réserve : pas de son haché quand l'ordinateur travaille
       sortie = audio.createGain(); sortie.gain.value = niveau; sortie.connect(audio.destination);
     }
     audio.resume();

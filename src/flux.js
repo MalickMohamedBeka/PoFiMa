@@ -29,6 +29,18 @@ const secourir = (place) => {
   reprise = setTimeout(() => { reprise = 0; if (voulu) recharger(place); }, Math.min(30000, 600 * 2 ** essais++));
 };
 const boucler = () => { if (!voulu) return; places[source] = 0; if (!el.seekable.length || !el.seekable.end(0)) return recharger(0); el.currentTime = 0; lancer(); setTimeout(() => { if (voulu && !reprise && (el.ended || (el.paused && !el.currentTime))) recharger(0); }, 2500); };
+// Connexion trop lente : plutôt qu'un son haché, une seule attente, le temps de prendre 15 secondes d'avance
+let reserve = 0;
+const avance = () => { for (let i = 0; i < el.buffered.length; i++) if (el.buffered.start(i) <= el.currentTime + 0.3 && el.buffered.end(i) >= el.currentTime) return { s: el.buffered.end(i) - el.currentTime, bout: el.buffered.end(i) >= el.duration - 0.5 }; return { s: 0 }; };
+const patienter = () => {
+  if (!voulu || reserve || reprise || el.ended || !el.currentTime || el.seeking) return;
+  dire("charge"); el.pause(); const debut = Date.now(); let avant = -1, fige = 0;
+  reserve = setInterval(() => {
+    const { s, bout } = avance(); fige = s > avant + 0.05 ? 0 : fige + 1; avant = s; // le navigateur ne remplit plus : inutile d'attendre davantage
+    if (!voulu) return finirReserve(); if (s >= 15 || bout || (s > 1 && fige >= 6) || Date.now() - debut > 40000) { finirReserve(); lancer(); }
+  }, 500);
+};
+const finirReserve = () => { clearInterval(reserve); reserve = 0; };
 const veiller = () => { // le son devrait avancer : bloqué plus de 10 secondes, on le recharge au même endroit
   if (!voulu || el.paused || reprise) { bloque = 0; return; }
   if (el.currentTime !== vu) { vu = el.currentTime; bloque = 0; if (vu > 2) essais = 0; return; }
@@ -36,12 +48,12 @@ const veiller = () => { // le son devrait avancer : bloqué plus de 10 secondes,
 };
 export function jouerFlux(src, volume, surErreur, net) {
   erreur = surErreur || erreur; voulu = !!src;
-  if (!src) { clearTimeout(reprise); reprise = 0; dire(""); if (el && !el.paused) document.hidden || net ? (clearInterval(minuterie), taire()) : fondre(0, taire); return; } // onglet caché : les minuteries y sont ralenties, on coupe net
+  if (!src) { finirReserve(); clearTimeout(reprise); reprise = 0; dire(""); if (el && !el.paused) document.hidden || net ? (clearInterval(minuterie), taire()) : fondre(0, taire); return; } // onglet caché : les minuteries y sont ralenties, on coupe net
   if (!el) {
-    el = new Audio(); el.preload = "none"; el.addEventListener("ended", boucler); el.addEventListener("timeupdate", () => { if (voulu && !el.paused && el.currentTime) dire("joue"); });
+    el = new Audio(); el.preload = "auto"; el.addEventListener("waiting", patienter); el.addEventListener("ended", boucler); el.addEventListener("timeupdate", () => { if (voulu && !el.paused && el.currentTime) dire("joue"); });
     el.addEventListener("error", () => { if (el.getAttribute("src")) secourir(el.ended || el.duration - el.currentTime < 3 ? 0 : el.currentTime); }); setInterval(veiller, 2000);
   }
-  if (source !== src) { taire(); clearInterval(minuterie); clearTimeout(reprise); reprise = essais = bloque = 0; source = src; el.src = src; el.volume = 0; dire("charge"); caler(src); }
-  if (el.paused && !reprise) lancer();
+  if (source !== src) { taire(); clearInterval(minuterie); finirReserve(); clearTimeout(reprise); reprise = essais = bloque = 0; source = src; el.src = src; el.volume = 0; dire("charge"); caler(src); }
+  if (el.paused && !reprise && !reserve) lancer();
   fondre(volume);
 }
