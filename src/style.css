@@ -512,3 +512,14 @@ a.principal,a.ecouter{display:grid;place-items:center;text-decoration:none;text-
 .chercher-tel{display:none}@media (max-width:900px){.chercher-pc{display:none!important}.chercher-tel{display:grid;place-items:center;position:absolute;z-index:4;top:10px;right:10px;width:44px;height:44px;border:0;border-radius:50%;background:var(--marine);color:#fff;box-shadow:0 6px 18px rgb(0 0 0/.35)}.recherche{right:12px}.pose .chercher-tel{display:none}}
 .chercher-lectures{width:100%;margin-top:12px;font:inherit;font-size:16px;color:inherit;border:1.5px solid #B4BECB;border-radius:8px;padding:9px 12px;min-height:44px}.lectures li .extrait-lecture{color:#161A28;font-style:italic}
 @media (max-width:640px){.bouton-arret{display:none}}@media (max-width:1500px){.bouton-arret.rond span{display:inline}}
+/* Pauses : deux grandes actions, puis deux discrètes, bien séparées */
+.pause .actions{display:block}.pause-choix{display:grid;grid-template-columns:repeat(2,minmax(0,276px));gap:22px}
+.pause-choix button{display:flex;align-items:center;gap:14px;min-height:68px;padding:10px 20px;border-radius:12px;text-align:left}.pause-choix span{flex:1;min-width:0}.pause-choix svg{flex:none}.pause-choix b,.pause-choix small{display:block}.pause-choix b{font-size:17px;line-height:1.2;white-space:normal}.pause-choix small{font-size:14px;font-weight:500;margin-top:3px;white-space:normal}
+.pause-autres{display:flex;gap:36px;margin-top:22px}.pause-autres button{display:flex;align-items:center;gap:9px;min-height:44px;padding:0 4px;background:none;border:0;color:inherit;font-size:16px;font-weight:600;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:5px}.pause-autres button:hover{text-decoration-thickness:2px}
+.app.pause:has(.reel) .pause-autres button{text-shadow:0 1px 10px rgb(0 0 0/.8)}
+@media (max-width:640px){.pause-choix{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.pause-choix button{padding:10px 12px!important;gap:9px;min-height:72px!important}.pause-choix b{font-size:16px}.pause-choix small{font-size:13px}.pause-autres{margin-top:14px;justify-content:space-between}}
+@media (max-height:560px) and (min-aspect-ratio:1/1){.pause-choix{grid-template-columns:repeat(2,auto);justify-content:start;gap:14px}.pause-choix button{min-height:46px;padding:4px 14px!important}.pause-choix small{display:none}.pause-autres{margin-top:6px;gap:26px}.pause-choix b{font-size:16px}}
+.pause .question{white-space:normal}
+@media (min-aspect-ratio:1/1) and (min-height:561px){.app.pause:not(.lecture) .temps{font-size:min(30vh,19vw)}.pause .actions{margin-top:clamp(12px,2.4vh,28px)}.pause-autres{margin-top:clamp(10px,2vh,22px)}}
+@media (max-width:1100px) and (min-width:641px){.pause-choix b{font-size:16px}.pause-choix button{padding:10px 14px;gap:10px}}
+.pause-autres{gap:14px}.pause-autres button{background:var(--papier);border-radius:22px;padding:0 18px;text-decoration:none}.pause-autres button:hover{text-decoration:underline}

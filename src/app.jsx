@@ -973,13 +973,22 @@ function App() {
           </div>}
           {fini && manque.length > 0 && <button className="manque" onClick={() => { const c = document.getElementById(manque[0][0]); c?.scrollIntoView({ block: "center" }); c?.focus(); }}>À compléter dans la fiche : {manque.map((x) => x[1]).join(", ")}</button>}
           <div className="actions efface">
-            {chrono && actif && <button className="principal" onClick={terminer}>{e.id === "pause" ? "Fin de pause" : "Terminé"}</button>}
+            {e.id === "pause" ? <>
+              <div className="pause-choix">
+                <button className="principal" onClick={jouer}><Trace d={actif ? T.pause : T.jouer} t={24} /><span><b>{action} la pause</b><small>{chrono ? "Sans limite de temps" : `${r.pause} min pour souffler`}</small></span></button>
+                <button className="second passer-pause" title="T" onClick={terminer}><span><b>{chrono && actif ? "Fin de pause" : "Passer la pause"}</b><small>Aller à « {ETAPES[s.etape + 1].nom} »</small></span><Trace d={T.passer} t={24} /></button>
+              </div>
+              <div className="pause-autres">
+                <button onClick={() => arret.current.showModal()}><Trace d={T.arreter} t={18} />Arrêter</button>
+                {s.etape === 1 && <button onClick={() => { agir({ t: "ecarter" }); noter("etat", ""); }}><Trace d={T.ecarter} t={18} />Écarter l'article</button>}
+              </div></> : <>
+            {chrono && actif && <button className="principal" onClick={terminer}>Terminé</button>}
             {!fini && <button className={chrono && actif ? "second" : "principal"} onClick={jouer}>{action}</button>}
-            {!fini && e.id !== "pause" && <button className="second" aria-expanded={notes} onClick={() => setNotes(!notes)}>{notes ? "Fermer la fiche" : "Noter"}</button>}
+            {!fini && <button className="second" aria-expanded={notes} onClick={() => setNotes(!notes)}>{notes ? "Fermer la fiche" : "Noter"}</button>}
             {!fini && !(chrono && actif) && <button className="second" title="T" onClick={terminer}>{passer}</button>}
             {!fini && (pdf || avance > 0 || s.etape > 0) && <button className="second" onClick={() => arret.current.showModal()}>Arrêter</button>}
             {!pdf && s.etape === 0 && !actif && !notes && lectures.length > 0 && <button className="second mes-lectures" onClick={() => listeLectures.current.showModal()}>Mes lectures</button>}
-            {s.etape === 1 && <button className="second" onClick={() => { agir({ t: "ecarter" }); noter("etat", ""); }}>Écarter l'article</button>}
+            </>}
             {fini && <>
               <div className={`emporter-liste ${pdf ? "" : "seule"}`}>
                 <button className="emporter" onClick={enregistrer}><Vignette type="fiche" /><span><b>Télécharger la fiche</b><small>Synthèse, citations et référence</small></span><i className={pris.fiche === fiche && pris.m1 === marques ? "fait" : ""}><Trace d={pris.fiche === fiche && pris.m1 === marques ? T.fait : T.telecharger} t={22} /></i></button>
