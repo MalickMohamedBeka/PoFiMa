@@ -564,7 +564,7 @@ function App() {
   };
   const [enCours, setEnCours] = useState({ etat: "" }); useEffect(() => suivreFlux(setEnCours), []);
   const flux = !r.son || ailleurs || !(actif || ecoute) ? "" : r.sons.includes("coran") ? recitation(r.sourate, r.recitateur) : r.sons.includes("perso") ? monSon?.src || "" : "";
-  useEffect(() => { jouerFlux(flux, r.volume / 100, () => setAvis(rRef.current.sons.includes("coran") ? "La récitation n'a pas pu se charger. Vérifiez la connexion." : "Ce fichier audio ne peut pas être lu ici.")); }, [flux, r.volume]);
+  useEffect(() => { jouerFlux(flux, r.volume / 100, () => setAvis(rRef.current.sons.includes("coran") ? "La récitation n'a pas pu se charger. Vérifiez la connexion." : "Ce fichier audio ne peut pas être lu ici."), ailleurs); }, [flux, r.volume, ailleurs]);
   const sauver = useRef(null), attente = useRef(0), fragile = useRef(false), aSauverRef = useRef(aSauver); aSauverRef.current = aSauver;
   sauver.current = () => {
     if (cede.current) return;

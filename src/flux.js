@@ -34,9 +34,9 @@ const veiller = () => { // le son devrait avancer : bloqué plus de 10 secondes,
   if (el.currentTime !== vu) { vu = el.currentTime; bloque = 0; if (vu > 2) essais = 0; return; }
   if (++bloque >= 5) { bloque = 0; const reste = el.duration - vu; secourir(reste < 3 ? 0 : vu); }
 };
-export function jouerFlux(src, volume, surErreur) {
+export function jouerFlux(src, volume, surErreur, net) {
   erreur = surErreur || erreur; voulu = !!src;
-  if (!src) { clearTimeout(reprise); reprise = 0; dire(""); if (el && !el.paused) fondre(0, taire); return; }
+  if (!src) { clearTimeout(reprise); reprise = 0; dire(""); if (el && !el.paused) document.hidden || net ? (clearInterval(minuterie), taire()) : fondre(0, taire); return; } // onglet caché : les minuteries y sont ralenties, on coupe net
   if (!el) {
     el = new Audio(); el.preload = "none"; el.addEventListener("ended", boucler); el.addEventListener("timeupdate", () => { if (voulu && !el.paused && el.currentTime) dire("joue"); });
     el.addEventListener("error", () => { if (el.getAttribute("src")) secourir(el.ended || el.duration - el.currentTime < 3 ? 0 : el.currentTime); }); setInterval(veiller, 2000);
