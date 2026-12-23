@@ -441,7 +441,6 @@ a.principal,a.ecouter{display:grid;place-items:center;text-decoration:none;text-
 @media (max-width:900px){main.atelier{position:relative}}
 .seg{position:relative}.petit-feutre{position:absolute;bottom:calc(100% - 13px);width:13px;height:34px;margin-left:-4px;transform:rotate(24deg);transform-origin:30% 100%;transition:left .25s linear;pointer-events:none;filter:drop-shadow(0 2px 3px rgb(0 0 0/.4))}
 /* Une fois lancé, l'ouverture d'un PDF laisse la place au dessin */
-@media (min-aspect-ratio:1/1){.ouvrir-pdf.range,.ouvrir-pdf.range:hover{top:auto;bottom:18px;left:4%;right:auto;width:36%;min-height:56px;padding:6px 14px;gap:10px;transform:none}.ouvrir-pdf.range small{display:none}.ouvrir-pdf.range b{font-size:16px;line-height:1.2}.ouvrir-lien.range{top:auto;bottom:18px;left:calc(40% + 12px);right:16%;transform:none;height:56px}}
 /* Les deux PDF à emporter */
 .app.lecture footer{z-index:2}.fin .texte .actions{display:grid;gap:10px;width:100%;max-width:560px}
 .emporter-liste{display:grid;grid-template-columns:1fr 1fr;gap:12px}.emporter-liste.seule{grid-template-columns:1fr}
@@ -474,7 +473,6 @@ a.principal,a.ecouter{display:grid;place-items:center;text-decoration:none;text-
 @media (max-height:720px) and (max-aspect-ratio:1/1){.pause .but{display:none}.pause .temps{font-size:min(20vh,38vw)}}
 @media (max-height:660px) and (max-width:640px) and (max-aspect-ratio:1/1){.app:has(header .tres-long) .temps:not(.long){font-size:min(14vh,30vw)}.actions{gap:8px}.app:not(.fin) .actions button{min-height:44px;padding:0 12px}}
 @media (max-height:640px) and (min-height:461px) and (min-aspect-ratio:1/1){.app:has(header .tres-long) .temps:not(.long){font-size:min(32vh,21vw)}}
-@media (max-height:460px) and (min-aspect-ratio:1/1){.ouvrir-pdf.range,.ouvrir-pdf.range:hover{left:4%;right:16%;width:auto;bottom:62px;min-height:46px}.ouvrir-lien.range{left:4%;bottom:8px;height:50px}}
 .pied-guide span{white-space:nowrap}
 @media (max-width:380px){.pied-guide{gap:6px}.pied-guide button{padding:0 10px}.pied-guide .principal{padding:0 13px}}
 .confirme h2{text-wrap:balance}
@@ -489,7 +487,7 @@ a.principal,a.ecouter{display:grid;place-items:center;text-decoration:none;text-
 @media (max-aspect-ratio:1/1){.voile{background:linear-gradient(rgb(8 8 18/.6),rgb(8 8 18/.42) 52%,transparent 74%)}}
 /* Ouvrir un article : l'action principale de l'écran */
 .ouvrir-pdf,.ouvrir-pdf:hover{background:var(--corail);color:#161A28;transform:none}.ouvrir-pdf small{opacity:1}.ouvrir-lien:not(.fixe){transform:none;border:2.5px solid var(--corail)}.ouvrir-pdf:hover{filter:brightness(1.07)}
-.ouvrir-pdf:not(.range)::after{content:"";position:absolute;inset:0;border-radius:inherit;border:3px solid var(--corail);animation:appel 2.2s ease-out 1s 4 both;pointer-events:none}@keyframes appel{0%{opacity:.9;transform:none}100%{opacity:0;transform:scale(1.09,1.32)}}
+
 .ouvrir-lien:not(.fixe) button:disabled{background:#FFD5D3;color:#5B2020}
 /* Étiquettes longues : les champs d'une même ligne restent alignés. Panneau étroit : Mots-clés et Type sur toute la largeur */
 .reference{align-items:end}.contenu-cote .champ:has(#note-mots),.contenu-cote .champ:has(#note-type){grid-column:1/-1}.champ select{padding-right:6px;text-overflow:ellipsis}
@@ -512,14 +510,34 @@ a.principal,a.ecouter{display:grid;place-items:center;text-decoration:none;text-
 .chercher-tel{display:none}@media (max-width:900px){.chercher-pc{display:none!important}.chercher-tel{display:grid;place-items:center;position:absolute;z-index:4;top:10px;right:10px;width:44px;height:44px;border:0;border-radius:50%;background:var(--marine);color:#fff;box-shadow:0 6px 18px rgb(0 0 0/.35)}.recherche{right:12px}.pose .chercher-tel{display:none}}
 .chercher-lectures{width:100%;margin-top:12px;font:inherit;font-size:16px;color:inherit;border:1.5px solid #B4BECB;border-radius:8px;padding:9px 12px;min-height:44px}.lectures li .extrait-lecture{color:#161A28;font-style:italic}
 @media (max-width:640px){.bouton-arret{display:none}}@media (max-width:1500px){.bouton-arret.rond span{display:inline}}
-/* Pauses : deux grandes actions, puis deux discrètes, bien séparées */
-.pause .actions{display:block}.pause-choix{display:grid;grid-template-columns:repeat(2,minmax(0,276px));gap:22px}
-.pause-choix button{display:flex;align-items:center;gap:14px;min-height:68px;padding:10px 20px;border-radius:12px;text-align:left}.pause-choix span{flex:1;min-width:0}.pause-choix svg{flex:none}.pause-choix b,.pause-choix small{display:block}.pause-choix b{font-size:17px;line-height:1.2;white-space:normal}.pause-choix small{font-size:14px;font-weight:500;margin-top:3px;white-space:normal}
-.pause-autres{display:flex;gap:36px;margin-top:22px}.pause-autres button{display:flex;align-items:center;gap:9px;min-height:44px;padding:0 4px;background:none;border:0;color:inherit;font-size:16px;font-weight:600;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:5px}.pause-autres button:hover{text-decoration-thickness:2px}
-.app.pause:has(.reel) .pause-autres button{text-shadow:0 1px 10px rgb(0 0 0/.8)}
-@media (max-width:640px){.pause-choix{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.pause-choix button{padding:10px 12px!important;gap:9px;min-height:72px!important}.pause-choix b{font-size:16px}.pause-choix small{font-size:13px}.pause-autres{margin-top:14px;justify-content:space-between}}
-@media (max-height:560px) and (min-aspect-ratio:1/1){.pause-choix{grid-template-columns:repeat(2,auto);justify-content:start;gap:14px}.pause-choix button{min-height:46px;padding:4px 14px!important}.pause-choix small{display:none}.pause-autres{margin-top:6px;gap:26px}.pause-choix b{font-size:16px}}
-.pause .question{white-space:normal}
-@media (min-aspect-ratio:1/1) and (min-height:561px){.app.pause:not(.lecture) .temps{font-size:min(30vh,19vw)}.pause .actions{margin-top:clamp(12px,2.4vh,28px)}.pause-autres{margin-top:clamp(10px,2vh,22px)}}
-@media (max-width:1100px) and (min-width:641px){.pause-choix b{font-size:16px}.pause-choix button{padding:10px 14px;gap:10px}}
-.pause-autres{gap:14px}.pause-autres button{background:var(--papier);border-radius:22px;padding:0 18px;text-decoration:none}.pause-autres button:hover{text-decoration:underline}
+/* Pauses : quatre commandes rondes, bien écartées, chacune avec son nom */
+.pause .actions{display:block;margin-top:clamp(16px,3.4vh,40px)}.pause .question{white-space:normal}
+.commandes{display:flex;align-items:flex-start;gap:clamp(20px,2.2vw,40px)}
+.commandes button{display:flex;flex-direction:column;align-items:center;width:92px;padding:0;background:none;border:0;color:inherit;font-size:15.5px;font-weight:600;line-height:1.25;text-align:center}
+.commandes i{display:grid;place-items:center;width:58px;height:58px;margin:9px 0 19px;border-radius:50%;background:rgb(255 255 255/.2);color:inherit;backdrop-filter:blur(10px);transition:transform .18s,background .18s}
+.commandes .c-jouer i{width:76px;height:76px;margin:0 0 10px;background:#FFD98A;color:#161A28;box-shadow:0 8px 26px rgb(0 0 0/.28)}
+.commandes .c-passer i{background:#fff;color:#161A28}
+.commandes button:hover i{transform:scale(1.07)}.commandes button:active i{transform:scale(.96)}
+.app.pause:not(:has(.reel)) .commandes button:not(.c-jouer,.c-passer) i{background:var(--papier)}
+.app.pause:has(.reel) .commandes button{text-shadow:0 1px 3px rgb(0 0 0/.75),0 0 16px rgb(0 0 0/.55)}
+@media (min-aspect-ratio:1/1) and (min-height:561px){.app.pause:not(.lecture) .temps{font-size:min(32vh,20vw)}}
+@media (max-aspect-ratio:1/1){.commandes{justify-content:space-between;gap:6px;max-width:460px}.commandes button{width:80px;font-size:14.5px}.voile{background:linear-gradient(rgb(8 8 18/.66),rgb(8 8 18/.56) 60%,transparent 84%)}}
+@media (max-height:560px) and (min-aspect-ratio:1/1){.commandes{gap:16px}.commandes button{width:auto;flex-direction:row;gap:8px;font-size:14px;white-space:nowrap}.commandes i,.commandes .c-jouer i{width:42px;height:42px;margin:0}.commandes svg{width:20px;height:20px}}
+@media (prefers-reduced-motion:reduce){.commandes i{transition:none}}
+@media (min-aspect-ratio:1/1) and (min-height:561px){.commandes{margin-left:-8px}}
+@media (min-width:1700px) and (min-height:900px){.commandes button{width:124px;font-size:19px}.commandes i{width:76px;height:76px;margin:11px 0 23px}.commandes .c-jouer i{width:98px;height:98px;margin:0 0 12px}.commandes svg{transform:scale(1.25)}.commandes{margin-left:-13px}}
+@media (max-aspect-ratio:1/1),(max-height:560px){.pause:has(.reel) .commandes{background:rgb(14 12 22/.7);backdrop-filter:blur(16px);border-radius:26px;padding:16px 10px 14px}.app.pause:has(.reel) .commandes button{text-shadow:none}.commandes i{backdrop-filter:none}}
+@media (max-height:560px) and (min-aspect-ratio:1/1){.pause:has(.reel) .commandes{padding:8px 16px 8px 10px;border-radius:32px;width:max-content}.commandes{gap:14px}}
+.app .commandes button{padding:0!important}@media (max-aspect-ratio:1/1){.commandes button{flex:1;width:auto;min-width:0}}@media (max-width:380px){.commandes button{font-size:13.5px}.pause:has(.reel) .commandes{padding-inline:4px}}
+/* Ouvrir un article : toujours à la même place, un flottement à peine visible */
+.ouvrir-pdf,.ouvrir-lien:not(.fixe){animation:flotter 4.5s ease-in-out infinite alternate}@keyframes flotter{from{translate:0 2px}to{translate:0 -3px}}
+.ouvrir-pdf:is(:hover,:focus-visible),.ouvrir-pdf:has(+.ouvrir-lien:hover),.ouvrir-lien:is(:hover,:focus-within){animation-play-state:paused}
+@media (prefers-reduced-motion:reduce){.ouvrir-pdf,.ouvrir-lien:not(.fixe){animation:none}}
+@media (max-height:460px) and (min-aspect-ratio:1/1){.ouvrir-pdf small{display:none}.ouvrir-pdf{min-height:62px}}
+/* Panneau des sons : s'arrête au-dessus du bandeau, boutons toujours visibles */
+.panneau-sons:not(.conseils){max-height:calc(100dvh - 190px);padding-bottom:0}.lecture .panneau-sons:not(.conseils){max-height:calc(100dvh - 134px)}
+.panneau-sons:not(.conseils) .ecoutes{position:sticky;bottom:0;background:#fff;margin:8px -20px 0;padding:10px 20px 16px;border-top:1px solid #DDE2E8}.panneau-sons:not(.conseils) .ecouter{margin:0;min-height:44px}
+.panneau-sons .tuiles button{min-height:58px;gap:4px}.panneau-sons:not(.conseils) p{margin:10px 0 2px}.panneau-sons:not(.conseils) .sons-tete{margin-bottom:8px}.panneau-sons details{margin-top:8px}
+@media (max-height:600px){.panneau-sons:not(.conseils),.lecture .panneau-sons:not(.conseils){max-height:calc(100dvh - 78px)}}
+@media (max-width:420px){.panneau-sons .tuiles{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.panneau-sons .tuiles button{font-size:12.5px}}
+@media (max-height:800px){.panneau-sons .tuiles button{min-height:48px;gap:2px;font-size:13px}.panneau-sons .tuiles{gap:6px}.panneau-sons:not(.conseils)>p{display:none}.panneau-sons:not(.conseils){padding-top:12px}}

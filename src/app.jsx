@@ -12,7 +12,7 @@ import Guide from "./guide.jsx";
 import Conseils from "./conseils.jsx";
 import Decor, { DECORS } from "./pauses.jsx";
 import { CREDITS, SONS, jouerSons, ticSons } from "./ambiances.js";
-import { RECITATEURS, SOURATES, jouerFlux, recitation } from "./flux.js";
+import { RECITATEURS, SOURATES, SOUVENT, jouerFlux, recitation } from "./flux.js";
 import Lectures from "./lectures.jsx";
 
 /* ---------- Contenu ---------- */
@@ -432,7 +432,7 @@ function App() {
   const [accueil, setAccueil] = useState(!garde.accueil);
   const [guide, setGuide] = useState(!!garde.accueil && !garde.guide), [guideVu, setGuideVu] = useState(!!garde.guide);
   const finAccueil = useRef((passe) => { setAccueil(false); if (passe === true) { setGuideVu(true); setAvis("La visite guidée reste disponible dans les réglages."); } else setGuide(true); }).current;
-  const [r, setR] = useState(() => { const x = { ...DEFAUT, ...garde.r }; if (garde.r && !garde.r.sons) x.sons = garde.r.tictac === false ? [] : ["horloge"]; x.sons = x.sons.filter((k) => SONS[k]).slice(-1); return HORLOGES[x.horloge] ? x : { ...x, horloge: "classique" }; });
+  const [r, setR] = useState(() => { const x = { ...DEFAUT, ...garde.r }; if (garde.r && !garde.r.sons) x.sons = garde.r.tictac === false ? [] : ["horloge"]; x.sons = x.sons.map((k) => (k === "piano" ? "oiseaux" : k)).filter((k) => SONS[k]).slice(-1); return HORLOGES[x.horloge] ? x : { ...x, horloge: "classique" }; });
   const [sonsOuvert, setSonsOuvert] = useState(false), [ecoute, setEcoute] = useState(false), // son choisi : il joue aussi sans minuteur, jamais au chargement
     essaiRef = useRef(0), [conseils, setConseils] = useState(false);
   const [retour, setRetour] = useState(garde.retour || {}), [avisOuvert, setAvisOuvert] = useState(false);
@@ -777,7 +777,7 @@ function App() {
     { cible: "aside", titre: "Marques et fiche", texte: "Tout ce que vous marquez se retrouve ici, avec sa page. L'onglet « Fiche » se remplit au fil de la lecture.", avant: async () => { await montrerExemple(); if (!guideRef.current) return; setCote(true); setOnglet("marques"); }, apres: () => petit && setCote(false) },
     { cible: ".bouton-conseils", titre: "Une ampoule pour bien lire", texte: "Que regarder dans cette phase, dans quel ordre, et comment savoir que c'est réussi.", avant: montrerExemple },
     ...(innerWidth <= 640 ? [] : [{ cible: "[aria-label='Mode chrono (R)']", titre: "Le mode chrono", texte: "Le temps monte au lieu de descendre, sans limite. Pratique pour savoir combien une phase vous prend vraiment.", avant: montrerExemple }]),
-    { cible: ".bouton-sons", titre: "Des sons pour se concentrer", texte: "Pluie, piano, vagues, Coran, tic-tac, ou votre propre fichier audio. Écoutez, puis gardez celui qui vous aide.", avant: montrerExemple },
+    { cible: ".bouton-sons", titre: "Des sons pour se concentrer", texte: "Pluie, oiseaux, vagues, Coran, tic-tac, ou votre propre fichier audio. Écoutez, puis gardez celui qui vous aide.", avant: montrerExemple },
     { cible: "nav [aria-label='Réglages']", titre: "Vos réglages", texte: "Durées, plein écran, et votre nom pour les fiches. Vous pourrez aussi y relancer cette visite.", avant: montrerExemple },
     { cible: "footer", titre: "Survoler, lire, critiquer", texte: "Votre parcours, avec une pause entre chaque phase. Cliquez sur une étape pour y aller directement.", avant: montrerExemple },
     { cible: ".s-pdf", titre: "Repartez avec deux PDF", texte: "Ici, à tout moment : la fiche de lecture et l'article annoté. À vous de jouer !", avant: montrerExemple },
@@ -974,13 +974,11 @@ function App() {
           {fini && manque.length > 0 && <button className="manque" onClick={() => { const c = document.getElementById(manque[0][0]); c?.scrollIntoView({ block: "center" }); c?.focus(); }}>À compléter dans la fiche : {manque.map((x) => x[1]).join(", ")}</button>}
           <div className="actions efface">
             {e.id === "pause" ? <>
-              <div className="pause-choix">
-                <button className="principal" onClick={jouer}><Trace d={actif ? T.pause : T.jouer} t={24} /><span><b>{action} la pause</b><small>{chrono ? "Sans limite de temps" : `${r.pause} min pour souffler`}</small></span></button>
-                <button className="second passer-pause" title="T" onClick={terminer}><span><b>{chrono && actif ? "Fin de pause" : "Passer la pause"}</b><small>Aller à « {ETAPES[s.etape + 1].nom} »</small></span><Trace d={T.passer} t={24} /></button>
-              </div>
-              <div className="pause-autres">
-                <button onClick={() => arret.current.showModal()}><Trace d={T.arreter} t={18} />Arrêter</button>
-                {s.etape === 1 && <button onClick={() => { agir({ t: "ecarter" }); noter("etat", ""); }}><Trace d={T.ecarter} t={18} />Écarter l'article</button>}
+              <div className="commandes">
+                <button className="c-jouer" onClick={jouer}><i><Trace d={actif ? T.pause : T.jouer} t={34} /></i>{action}</button>
+                <button className="c-passer" title={`Aller à « ${ETAPES[s.etape + 1].nom} » (T)`} onClick={terminer}><i><Trace d={T.passer} t={28} /></i>{chrono && actif ? "Fin de pause" : "Passer la pause"}</button>
+                <button className="c-autre" onClick={() => arret.current.showModal()}><i><Trace d={T.arreter} t={24} /></i>Arrêter</button>
+                {s.etape === 1 && <button onClick={() => { agir({ t: "ecarter" }); noter("etat", ""); }}><i><Trace d={T.ecarter} t={24} /></i>Écarter l'article</button>}
               </div></> : <>
             {chrono && actif && <button className="principal" onClick={terminer}>Terminé</button>}
             {!fini && <button className={chrono && actif ? "second" : "principal"} onClick={jouer}>{action}</button>}
@@ -1004,8 +1002,8 @@ function App() {
         {e.id !== "pause" && <div className={`scene ${notes || fini ? "avec-notes" : ""}`}>
           <Article etape={s.etape} avance={avance} ecarte={s.ecarte} />
           {(notes || fini) && <Notes key={e.id} ouvert={!!pdf} phase={fini ? null : e.id} {...{ fiche, noter, titre, setTitre, chercher, cherche: cherche || charge }} marques={marques} voir={pdf ? voir : null} fermer={fini ? null : () => setNotes(false)} />}
-          {!notes && !fini && !pdf && <button className={`ouvrir-pdf ${avance > 0 || s.etape > 0 ? "range" : ""}`} disabled={charge} onClick={() => choixPdf.current.click()}><Trace d={T.livre} t={26} /><span><b>{charge ? "Ouverture…" : "Ouvrir l'article en PDF"}</b><small className="souris">ou déposez-le ici</small></span></button>}
-          {!notes && !fini && !pdf && <form className={`ouvrir-lien ${avance > 0 || s.etape > 0 ? "range" : ""}`} onSubmit={ouvrirLien}><input id="lien-article" value={lien} onChange={(x) => setLien(x.target.value)} placeholder="ou collez un lien, un DOI" aria-label="Lien ou DOI de l'article" enterKeyHint="go" /><button disabled={charge || !lien.trim()}>Lire</button></form>}
+          {!notes && !fini && !pdf && <button className="ouvrir-pdf" title="Ouvrir un PDF, ou le déposer ici" disabled={charge} onClick={() => choixPdf.current.click()}><Trace d={T.livre} t={26} /><span><b>{charge ? "Ouverture…" : "Ouvrir l'article en PDF"}</b><small>Facultatif, vous pouvez lire ailleurs</small></span></button>}
+          {!notes && !fini && !pdf && <form className="ouvrir-lien" onSubmit={ouvrirLien}><input id="lien-article" value={lien} onChange={(x) => setLien(x.target.value)} placeholder="ou collez un lien, un DOI" aria-label="Lien ou DOI de l'article" enterKeyHint="go" /><button disabled={charge || !lien.trim()}>Lire</button></form>}
         </div>}
       </main>}
       <input ref={choixPdf} type="file" accept="application/pdf,.pdf" hidden onChange={(x) => { const f = x.target.files[0]; x.target.value = ""; ouvrirFichier(f); }} />
@@ -1061,15 +1059,15 @@ function App() {
           if (k === "perso" && !monSon) return choixSon.current.click();
           preparerSon(); setEcoute(true); setR({ ...r, son: true, sons: [k] });
         }}><Icone d={x.trait} />{x.nom}</button>; })}</div>
-        <p>Un seul son à la fois, pendant la lecture comme pendant les pauses, même sans lancer le minuteur.</p>
+        <p>Un seul son à la fois, en lecture comme en pause.</p>
         <label className="reglage"><span>Volume</span><input type="range" min="5" max="100" step="5" value={r.volume} onChange={(x) => regler("volume")(+x.target.value)} /></label>
         {r.sons.includes("horloge") && <label className="reglage"><span>Rythme du tic-tac</span><select value={r.horloge} onChange={(x) => { preparerSon(); regler("horloge")(x.target.value); }}>{Object.entries(HORLOGES).map(([k, h]) => <option key={k} value={k}>{h.nom}</option>)}</select></label>}
-        {r.sons.includes("coran") && <><label className="reglage"><span>Sourate</span><select value={r.sourate in SOURATES ? r.sourate : 55} onChange={(x) => regler("sourate")(+x.target.value)}>{Object.entries(SOURATES).map(([k, n]) => <option key={k} value={k}>{k}. {n}</option>)}</select></label>
+        {r.sons.includes("coran") && <><label className="reglage"><span>Sourate</span><select value={r.sourate in SOURATES ? r.sourate : 55} onChange={(x) => regler("sourate")(+x.target.value)}><optgroup label="Souvent écoutées">{SOUVENT.map((k) => <option key={k} value={k}>{k}. {SOURATES[k]}</option>)}</optgroup><optgroup label="Les 114 sourates">{Object.entries(SOURATES).map(([k, n]) => <option key={k} value={k}>{k}. {n}</option>)}</optgroup></select></label>
           <label className="reglage"><span>Récitateur</span><select value={r.recitateur in RECITATEURS ? r.recitateur : "alafasy"} onChange={(x) => regler("recitateur")(x.target.value)}>{Object.entries(RECITATEURS).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label></>}
         {r.sons.includes("perso") && monSon && <div className="reglage mon-son"><span>{monSon.nom}</span><button onClick={() => choixSon.current.click()}>Changer</button><button onClick={() => { setR({ ...r, sons: ["horloge"] }); setEcoute(false); poserSon(null); garderSon(null).catch(() => {}); }}>Retirer</button></div>}
         <input ref={choixSon} type="file" accept="audio/*,.mp3,.m4a,.ogg,.opus,.wav,.flac" hidden onChange={(x) => { const f = x.target.files[0]; x.target.value = ""; preparerSon(); prendreSon(f); }} />
-        <div className="ecoutes"><button className="ecouter" onClick={() => { preparerSon(); sonner([523, 784]); }}>Signal de fin</button><button className="ecouter plein" onClick={() => setSonsOuvert(false)}>Fermer</button></div>
         <details><summary>Crédits des sons</summary><p>{CREDITS}</p></details>
+        <div className="ecoutes"><button className="ecouter" onClick={() => { preparerSon(); sonner([523, 784]); }}>Signal de fin</button><button className="ecouter plein" onClick={() => setSonsOuvert(false)}>Fermer</button></div>
       </div>}
       <dialog ref={arret} className="confirme" onClick={(x) => x.target === arret.current && arret.current.close()}><div className="boite"><h2>Que voulez-vous faire ?</h2>
         <div className="choix-arret">

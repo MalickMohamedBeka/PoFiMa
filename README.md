@@ -53,8 +53,8 @@ Le programme arrive dans `windows/sortie/PoFiMa`. Avec [NSIS](https://nsis.sourc
 ## Crédits
 
 - Tic-tac : cmorris035, [Freesound 202932](https://freesound.org/people/cmorris035/sounds/202932/), CC0
-- Ambiances (raccourcies et adaptées) : pluie, alex36917 ; orage, digifishmusic ; vagues, Luftrum, [Freesound](https://freesound.org), CC BY ; ruisseau, gluckose ; forêt, kvgarlic ; vent, felix.blume, CC0 ; feu, ezwa ; nuit, Lisa Redfern ; café, stephan, [SoundBible](https://soundbible.com), domaine public. Sélection du projet [Blanket](https://github.com/rafaelmardojai/blanket)
-- Piano : Salamander Grand Piano V3, Alexander Holm, CC BY 3.0
+- Ambiances (raccourcies et adaptées) : train, SDLx, CC BY 3.0 ; bateau, Falcet, CC0 ; pluie, alex36917 ; orage, digifishmusic ; vagues, Luftrum, [Freesound](https://freesound.org), CC BY ; ruisseau, gluckose ; forêt, kvgarlic ; vent, felix.blume, CC0 ; feu, ezwa ; nuit, Lisa Redfern ; café, stephan, [SoundBible](https://soundbible.com), domaine public. Sélection du projet [Blanket](https://github.com/rafaelmardojai/blanket)
+- Oiseaux : projet [Moodist](https://github.com/remvze/moodist), licence Pixabay ou CC0
 - Lecture et écriture des PDF : PDF.js (Apache 2.0) et pdf-lib (MIT)
 - Récitations du Coran : Mishary Alafasy et Abdul Basit Abdus Samad, lues depuis [Islamic Network](https://alquran.cloud) pour un usage personnel et éducatif. Les enregistrements restent la propriété des récitateurs
 - Polices : Archivo et IBM Plex Sans, SIL Open Font License
