@@ -8,17 +8,24 @@ const VOIX = {
 };
 export const RECITATEURS = Object.fromEntries(Object.entries(VOIX).map(([k, v]) => [k, v[0]]));
 export const recitation = (n, voix) => (VOIX[voix] || VOIX.alafasy)[1](n in SOURATES ? n : 55);
-let el = null, source = "", minuterie = 0, voulu = false, erreur = () => {}; const places = {};
+let el = null, source = "", minuterie = 0, voulu = false, erreur = () => {}, dernier = ""; const places = {}, suivis = new Set();
+// Ce qui joue vraiment, et non ce qui a été demandé : affiché dans le panneau des sons
+const dire = (etat) => { const x = { etat, t: Math.floor(el?.currentTime || 0), d: Math.floor(Number.isFinite(el?.duration) ? el.duration : 0) }, cle = JSON.stringify(x); if (cle !== dernier) { dernier = cle; suivis.forEach((f) => f(x)); } };
+export const suivreFlux = (f) => { suivis.add(f); if (dernier) f(JSON.parse(dernier)); return () => suivis.delete(f); };
 const fondre = (but, fin) => { clearInterval(minuterie); minuterie = setInterval(() => { const d = but - el.volume; if (Math.abs(d) < 0.04) { el.volume = but; clearInterval(minuterie); fin?.(); } else el.volume += d * 0.25; }, 40); };
 const taire = () => { if (!el) return; if (source) places[source] = el.currentTime; el.pause(); };
-const lancer = () => el.play().catch((x) => { if (x.name === "NotAllowedError") voulu = false; });
+const lancer = () => el.play().catch((x) => {
+  if (x.name !== "NotAllowedError") return; // le navigateur attend un geste : on repart au prochain clic
+  dire("attente"); const f = () => { for (const k of ["pointerdown", "keydown"]) removeEventListener(k, f, true); if (voulu && el.paused) lancer(); };
+  for (const k of ["pointerdown", "keydown"]) addEventListener(k, f, true);
+});
 /* La boucle ne dépend pas de la mémoire du navigateur : une longue sourate est redemandée au serveur quand elle finit.
    Fin, coupure du réseau ou blocage : on repart, avec des essais de plus en plus espacés. */
 let essais = 0, reprise = 0, vu = 0, bloque = 0;
 const recharger = (place) => { const src = source; places[src] = place; el.src = src; caler(src); lancer(); };
 const caler = (src) => { const t = places[src]; if (t) el.addEventListener("loadedmetadata", () => { if (source === src && t < el.duration - 1) el.currentTime = t; }, { once: true }); };
 const secourir = (place) => {
-  if (!voulu || reprise) return; if (essais === 1) erreur();
+  if (!voulu || reprise) return; dire(essais ? "coupe" : "charge"); if (essais === 1) erreur();
   reprise = setTimeout(() => { reprise = 0; if (voulu) recharger(place); }, Math.min(30000, 600 * 2 ** essais++));
 };
 const boucler = () => { if (!voulu) return; places[source] = 0; if (!el.seekable.length || !el.seekable.end(0)) return recharger(0); el.currentTime = 0; lancer(); setTimeout(() => { if (voulu && !reprise && (el.ended || (el.paused && !el.currentTime))) recharger(0); }, 2500); };
@@ -29,12 +36,12 @@ const veiller = () => { // le son devrait avancer : bloqué plus de 10 secondes,
 };
 export function jouerFlux(src, volume, surErreur) {
   erreur = surErreur || erreur; voulu = !!src;
-  if (!src) { clearTimeout(reprise); reprise = 0; if (el && !el.paused) fondre(0, taire); return; }
+  if (!src) { clearTimeout(reprise); reprise = 0; dire(""); if (el && !el.paused) fondre(0, taire); return; }
   if (!el) {
-    el = new Audio(); el.preload = "none"; el.addEventListener("ended", boucler);
+    el = new Audio(); el.preload = "none"; el.addEventListener("ended", boucler); el.addEventListener("timeupdate", () => { if (voulu && !el.paused && el.currentTime) dire("joue"); });
     el.addEventListener("error", () => { if (el.getAttribute("src")) secourir(el.ended || el.duration - el.currentTime < 3 ? 0 : el.currentTime); }); setInterval(veiller, 2000);
   }
-  if (source !== src) { taire(); clearInterval(minuterie); clearTimeout(reprise); reprise = essais = bloque = 0; source = src; el.src = src; el.volume = 0; caler(src); }
+  if (source !== src) { taire(); clearInterval(minuterie); clearTimeout(reprise); reprise = essais = bloque = 0; source = src; el.src = src; el.volume = 0; dire("charge"); caler(src); }
   if (el.paused && !reprise) lancer();
   fondre(volume);
 }

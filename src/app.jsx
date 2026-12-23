@@ -12,7 +12,7 @@ import Guide from "./guide.jsx";
 import Conseils from "./conseils.jsx";
 import Decor, { DECORS } from "./pauses.jsx";
 import { CREDITS, SONS, jouerSons, ticSons } from "./ambiances.js";
-import { RECITATEURS, SOURATES, SOUVENT, jouerFlux, recitation } from "./flux.js";
+import { RECITATEURS, SOURATES, SOUVENT, jouerFlux, recitation, suivreFlux } from "./flux.js";
 import Lectures from "./lectures.jsx";
 
 /* ---------- Contenu ---------- */
@@ -34,6 +34,7 @@ const TEINTES = {
 const DEFAUT = { p1: 10, p2: 25, p3: 15, pause: 5, decors: [0, 1], son: true, pausePlein: true, lecteur: "", sons: ["horloge"], horloge: "classique", sourate: 55, recitateur: "alafasy", volume: 70, plein: true, auto: true };
 const CLE = "pomodoro-lecture-v1";
 
+const enMin = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 const MOI = Math.random().toString(36).slice(2); // cet onglet
 const ecrire = (o) => {
   try {
@@ -519,6 +520,7 @@ function App() {
   // Battement dans un worker : les onglets en arrière-plan ne le ralentissent pas
   useEffect(() => {
     const tic = () => {
+      if (cede.current) return; // une autre fenêtre a la main : celle-ci ne fait plus rien
       const { son, sons, horloge } = rRef.current, { fin } = sRef.current;
       ticSons();
       if (son && sons.includes("horloge")) {
@@ -542,12 +544,14 @@ function App() {
 
   useEffect(() => { if (s.cloche) sonner(fini ? [523, 659, 784, 1047] : e.id === "pause" ? [784, 523] : [523, 784]); }, [s.cloche]);
   useEffect(() => { reglerNiveau(r.son ? r.volume / 100 : 0); }, [r.son, r.volume]);
-  const essai = (sonsOuvert || ecoute) && !actif;
+  // Une seule fenêtre à la fois : celle qui perd la main devient muette et se verrouille
+  const cede = useRef(false), [ailleurs, setAilleurs] = useState(false);
+  const essai = !ailleurs && ecoute && !actif;
   useEffect(() => { essaiRef.current = essai ? Date.now() + 120 : 0; }, [essai, r.sons, r.horloge]);
   useEffect(() => taireTic, [s.fin, r.sons, r.son, r.horloge, essai]);
   useEffect(() => { if (fini) setEcoute(false); }, [fini]);
   // Les ambiances jouent avec le minuteur, ou sans lui dès qu'un son est choisi
-  useEffect(() => { jouerSons(audio, sortie, r.son && (actif || sonsOuvert || ecoute) ? r.sons : [], (k) => setAvis(`« ${SONS[k].nom} » n'a pas pu se charger. Vérifiez la connexion.`)); }, [actif, sonsOuvert, ecoute, r.sons, r.son]);
+  useEffect(() => { jouerSons(audio, sortie, r.son && !ailleurs && (actif || ecoute) ? r.sons : [], (k) => setAvis(`« ${SONS[k].nom} » n'a pas pu se charger. Vérifiez la connexion.`)); }, [actif, ecoute, r.sons, r.son, ailleurs]);
   /* Sons longs : récitation ou fichier personnel */
   const [monSon, setMonSon] = useState(null), choixSon = useRef(null), adresseSon = useRef("");
   const poserSon = (x) => { if (adresseSon.current) URL.revokeObjectURL(adresseSon.current); adresseSon.current = x ? URL.createObjectURL(x.fichier) : ""; setMonSon(x ? { nom: x.nom, src: adresseSon.current } : null); };
@@ -558,10 +562,10 @@ function App() {
     const x = { nom: f.name.replace(/\.\w+$/, ""), fichier: f }; poserSon(x); setEcoute(true); setR((q) => ({ ...q, son: true, sons: ["perso"] }));
     garderSon(x).catch(() => dire("Le son marche, mais n'a pas pu être gardé pour la prochaine fois."));
   };
-  const flux = !r.son || !(actif || sonsOuvert || ecoute) ? "" : r.sons.includes("coran") ? recitation(r.sourate, r.recitateur) : r.sons.includes("perso") ? monSon?.src || "" : "";
+  const [enCours, setEnCours] = useState({ etat: "" }); useEffect(() => suivreFlux(setEnCours), []);
+  const flux = !r.son || ailleurs || !(actif || ecoute) ? "" : r.sons.includes("coran") ? recitation(r.sourate, r.recitateur) : r.sons.includes("perso") ? monSon?.src || "" : "";
   useEffect(() => { jouerFlux(flux, r.volume / 100, () => setAvis(rRef.current.sons.includes("coran") ? "La récitation n'a pas pu se charger. Vérifiez la connexion." : "Ce fichier audio ne peut pas être lu ici.")); }, [flux, r.volume]);
   const sauver = useRef(null), attente = useRef(0), fragile = useRef(false), aSauverRef = useRef(aSauver); aSauverRef.current = aSauver;
-  const cede = useRef(false); // un autre onglet a pris la main : celui-ci n'écrit plus rien
   sauver.current = () => {
     if (cede.current) return;
     const x = { titre, fiche, etape: s.etape, reste: s.reste, temps: solder(s).temps, debut: s.debut, ecarte: s.ecarte, chrono: s.chrono, marques, position: position.current, aSauver }, v = avantVisite.current;
@@ -573,7 +577,7 @@ function App() {
   // Dernière écriture quand on quitte la page. Si un autre onglet a pris la main, on reprend son travail sans perdre le nôtre
   useEffect(() => {
     const partir = () => sauver.current();
-    const ceder = (qui) => { if (!qui || qui === MOI || cede.current) return; cede.current = true; agir({ t: "stop" }); setEcoute(false); dire("PoFiMa est ouvert dans un autre onglet. Celui-ci se mettra à jour quand vous y reviendrez."); };
+    const ceder = (qui) => { if (!qui || qui === MOI || cede.current) return; cede.current = true; agir({ t: "stop" }); setEcoute(false); setSonsOuvert(false); setAilleurs(true); taireTic(); audio?.suspend(); };
     const autre = (x) => { if (x.key === `${CLE}-onglet`) ceder(x.newValue); };
     let enCours = false;
     const voirPage = async () => {
@@ -585,8 +589,8 @@ function App() {
       location.reload();
     };
     const fermer = (x) => { if (fragile.current && (aSauverRef.current.fiche || aSauverRef.current.pdf)) x.preventDefault(); };
-    document.addEventListener("visibilitychange", voirPage); addEventListener("pagehide", partir); addEventListener("beforeunload", fermer); addEventListener("storage", autre); addEventListener("focus", voirPage);
-    return () => { document.removeEventListener("visibilitychange", voirPage); removeEventListener("pagehide", partir); removeEventListener("beforeunload", fermer); removeEventListener("storage", autre); removeEventListener("focus", voirPage); };
+    document.addEventListener("visibilitychange", voirPage); addEventListener("pagehide", partir); addEventListener("beforeunload", fermer); addEventListener("storage", autre); addEventListener("focus", voirPage); addEventListener("pofima-ici", voirPage);
+    return () => { document.removeEventListener("visibilitychange", voirPage); removeEventListener("pagehide", partir); removeEventListener("beforeunload", fermer); removeEventListener("storage", autre); removeEventListener("focus", voirPage); removeEventListener("pofima-ici", voirPage); };
   }, []);
   useEffect(() => sauver.current(), [retour, guideVu, marques, aSauver, accueil, r, titre, fiche, pdf, s.etape, sec, actif, s.chrono]);
   useEffect(() => { document.title = fini ? (aSauver.fiche ? "PDF à télécharger" : "Article terminé") : actif ? `${mm}:${ss} ${e.nom}` : NOM; }, [sec, actif, s.etape, aSauver.fiche]);
@@ -610,6 +614,7 @@ function App() {
   };
   const basculerPlein = () => bureau ? bureau.plein(!plein) : document.fullscreenElement ? document.exitFullscreen() : ouvrirPlein(true);
   const jouer = () => {
+    if (cede.current) return;
     preparerSon();
     if (fini) return;
     if (actif) { setEcoute(false); return agir({ t: "stop" }); }
@@ -876,6 +881,7 @@ function App() {
       if (accueil || guide || avisOuvert || choixArticle.current?.open) return;
       if (document.querySelector("dialog[open]") || (Date.now() - geste.current.touche < 1500 && !/INPUT|TEXTAREA|SELECT/.test(ev.target.tagName))) return; // une phrase en cours ne doit pas devenir des raccourcis
       if (ev.key === "Escape" && conseils) return setConseils(false);
+      if (cede.current) return;
       if (ev.key === "Escape" && sonsOuvert) return setSonsOuvert(false);
       if (ev.key === "Escape" && notes && !fini) { document.activeElement?.blur(); return setNotes(false); }
       if (ev.ctrlKey || ev.metaKey || ev.altKey || /INPUT|BUTTON|TEXTAREA|SELECT|SUMMARY/.test(ev.target.tagName) && (ev.target.tagName !== "BUTTON" || ev.key === " ")) return;
@@ -1028,6 +1034,7 @@ function App() {
         <span className="signature"><Logo />{SIGNATURE}</span>
       </footer>
 
+      {ailleurs && <div className="ailleurs" role="alertdialog" aria-label="PoFiMa est ouvert ailleurs"><div className="boite"><h2>PoFiMa est ouvert dans une autre fenêtre</h2><p>Celle-ci est en pause et ne joue plus aucun son. Rien n'est perdu.</p><button className="principal" autoFocus onClick={() => dispatchEvent(new Event("pofima-ici"))}>Continuer ici</button></div></div>}
       <div className="avis" role="status">{avis}</div>
 
       <dialog ref={dialogue} onClose={() => setTimeout(() => document.activeElement?.blur())} onClick={(x) => x.target === dialogue.current && dialogue.current.close()}>
@@ -1061,10 +1068,11 @@ function App() {
           preparerSon(); setEcoute(true); setR({ ...r, son: true, sons: [k] });
         }}><Icone d={x.trait} />{x.nom}</button>; })}</div>
         <p>Un seul son à la fois, en lecture comme en pause.</p>
+        {r.son && flux && <p className={`en-cours ${enCours.etat}`} role="status">{{ charge: "Chargement : ", joue: "En lecture : ", coupe: "Connexion coupée, nouvel essai : ", attente: "Cliquez pour lancer : " }[enCours.etat] || "Chargement : "}<b>{r.sons.includes("coran") ? `${SOURATES[r.sourate] || SOURATES[55]}, ${RECITATEURS[r.recitateur] || RECITATEURS.alafasy}` : monSon?.nom}</b>{enCours.etat === "joue" && enCours.d > 0 && ` ${enMin(enCours.t)} / ${enMin(enCours.d)}`}</p>}
         <label className="reglage"><span>Volume</span><input type="range" min="5" max="100" step="5" value={r.volume} onChange={(x) => regler("volume")(+x.target.value)} /></label>
-        {r.sons.includes("horloge") && <label className="reglage"><span>Rythme du tic-tac</span><select value={r.horloge} onChange={(x) => { preparerSon(); regler("horloge")(x.target.value); }}>{Object.entries(HORLOGES).map(([k, h]) => <option key={k} value={k}>{h.nom}</option>)}</select></label>}
-        {r.sons.includes("coran") && <><label className="reglage"><span>Sourate</span><select value={r.sourate in SOURATES ? r.sourate : 55} onChange={(x) => regler("sourate")(+x.target.value)}><optgroup label="Souvent écoutées">{SOUVENT.map((k) => <option key={k} value={k}>{k}. {SOURATES[k]}</option>)}</optgroup><optgroup label="Les 114 sourates">{Object.entries(SOURATES).map(([k, n]) => <option key={k} value={k}>{k}. {n}</option>)}</optgroup></select></label>
-          <label className="reglage"><span>Récitateur</span><select value={r.recitateur in RECITATEURS ? r.recitateur : "alafasy"} onChange={(x) => regler("recitateur")(x.target.value)}>{Object.entries(RECITATEURS).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label></>}
+        {r.sons.includes("horloge") && <label className="reglage"><span>Rythme du tic-tac</span><select value={r.horloge} onChange={(x) => { preparerSon(); setEcoute(true); regler("horloge")(x.target.value); }}>{Object.entries(HORLOGES).map(([k, h]) => <option key={k} value={k}>{h.nom}</option>)}</select></label>}
+        {r.sons.includes("coran") && <><label className="reglage"><span>Sourate</span><select value={r.sourate in SOURATES ? r.sourate : 55} onChange={(x) => { preparerSon(); setEcoute(true); regler("sourate")(+x.target.value); }}><optgroup label="Souvent écoutées">{SOUVENT.map((k) => <option key={k} value={k}>{k}. {SOURATES[k]}</option>)}</optgroup><optgroup label="Les 114 sourates">{Object.entries(SOURATES).map(([k, n]) => <option key={k} value={k}>{k}. {n}</option>)}</optgroup></select></label>
+          <label className="reglage"><span>Récitateur</span><select value={r.recitateur in RECITATEURS ? r.recitateur : "alafasy"} onChange={(x) => { preparerSon(); setEcoute(true); regler("recitateur")(x.target.value); }}>{Object.entries(RECITATEURS).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label></>}
         {r.sons.includes("perso") && monSon && <div className="reglage mon-son"><span>{monSon.nom}</span><button onClick={() => choixSon.current.click()}>Changer</button><button onClick={() => { setR({ ...r, sons: ["horloge"] }); setEcoute(false); poserSon(null); garderSon(null).catch(() => {}); }}>Retirer</button></div>}
         <input ref={choixSon} type="file" accept="audio/*,.mp3,.m4a,.ogg,.opus,.wav,.flac" hidden onChange={(x) => { const f = x.target.files[0]; x.target.value = ""; preparerSon(); prendreSon(f); }} />
         <details><summary>Crédits des sons</summary><p>{CREDITS}</p></details>

@@ -549,3 +549,6 @@ a.principal,a.ecouter{display:grid;place-items:center;text-decoration:none;text-
 .outils .m-forme,.filtres [aria-pressed=true] .m-forme{fill:#fff;stroke:#fff}.outils .m-trait,.filtres [aria-pressed=true] .m-trait{stroke:var(--marine,#1E2B3D)}.outils .m-plein,.filtres [aria-pressed=true] .m-plein{fill:var(--marine,#1E2B3D)}
 .cadre{opacity:1;background:rgb(30 43 61/.1)}
 .app.lecture .avis{top:132px}@media (max-height:460px) and (min-aspect-ratio:1/1){.app.lecture .avis{top:104px}}
+/* Ce qui joue vraiment ; et fenêtre mise en veille quand une autre a la main */
+.panneau-sons:not(.conseils)>p.en-cours{display:block;margin:10px 0 2px;padding:8px 12px;border-radius:8px;background:#EAEEF3;color:#161A28;font-size:14.5px;font-variant-numeric:tabular-nums}.panneau-sons>p.en-cours.coupe{background:#FFE3E0}
+.ailleurs{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:20px;background:rgb(12 16 28/.82)}.ailleurs .boite{background:#fff;color:#161A28;border-radius:14px;padding:26px 28px;max-width:440px}.ailleurs h2{font-size:24px;text-wrap:balance}.ailleurs p{margin:12px 0 20px;font-size:17px;line-height:1.45}
