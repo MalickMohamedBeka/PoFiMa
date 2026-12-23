@@ -94,11 +94,10 @@ export function creerPdf({ titre, fiche, etat, temps, debut, lecteur, prevu, pha
 
   // Un passage de l'article : citation, page, puis note personnelle
   const citer = (m, c) => {
-    let t = net(m.texte); if (t.length > 420) t = t.slice(0, 420).replace(/\s+\S*$/, "") + "…";
-    const y0 = y, n0 = doc.getNumberOfPages();
+    const t = net(m.texte); place(pas(10, 1.45));
+    if (c) { doc.setFillColor(...c); doc.circle(G + 2, y + 2.7, 1, "F"); }
     bloc(`${t ? `« ${t} »` : m.rects.length ? "Zone marquée" : "Repère"} (p. ${m.page})`, 10, false, ENCRE, G + 6, L - 6, 1.45);
     if (net(m.note)) bloc(net(m.note), 10, true, ENCRE, G + 6, L - 6, 1.45);
-    if (c && doc.getNumberOfPages() === n0) { doc.setFillColor(...c); doc.circle(G + 2, y0 + 2.7, 1, "F"); }
   };
 
   // Synthèse
@@ -120,6 +119,12 @@ export function creerPdf({ titre, fiche, etat, temps, debut, lecteur, prevu, pha
       police(10.5, true); doc.text(k.nom, G + 6, y + 3.8); y += 6;
       l.forEach((m) => { citer(m, null); y += 1.2; });
     }
+  }
+  // Passages surlignés sans section : ils comptent aussi
+  const libres = marques.filter((m) => !m.section && !m.marque).sort((a, b) => a.page - b.page);
+  if (libres.length) {
+    y += 8; place(24); police(12.5, true); doc.text("Autres passages surlignés", G, y + 5); y += 8;
+    libres.forEach((m) => { citer(m, hexa(teinte(m))); y += 1.6; });
   }
   if (net(fiche.mots)) { y += 6; place(6); bloc(`Mots-clés : ${net(fiche.mots)}`, 10, false, GRIS); }
 
@@ -175,8 +180,8 @@ export function creerNotes({ marques, notes, sections, format }) {
     police(i > 98 ? 6 : 8.5, true, [255, 255, 255]); doc.text(String(i + 1), G + 2.6, y + 2.7, { align: "center", baseline: "middle" });
     police(11, true); doc.text(nom, D, y + 4); police(10.5, true, BLEU); doc.text(p, W - G, y + 4, { align: "right" });
     const l = doc.getTextWidth(p); places.push({ page: doc.getNumberOfPages(), y, lien: [W - G - l - 1, y, l + 2, 6] }); y += 7.5;
-    const court = (t) => (t.length > 220 ? t.slice(0, 220).replace(/\s+\S*$/, "") + "…" : t), t = court(net(m.texte));
-    if (manque(m.texte || "") && typeof document !== "undefined") { for (const img of peindre(court(m.texte), 9.5, large - 3)) {
+    const t = net(m.texte);
+    if (manque(m.texte || "") && typeof document !== "undefined") { for (const img of peindre(m.texte, 9.5, large - 3)) {
       place(5.4); doc.setFillColor(...hexa(teinte(m))); doc.rect(D, y, large, 4.7, "F");
       if (trait(m)) { doc.setFillColor(...hexa(trait(m))); doc.rect(D, y + 4.2, large, 0.5, "F"); }
       doc.addImage(img, "PNG", D + 1.5, y - 0.2, large - 3, 9.5 * 1.5 * 0.3528, undefined, "FAST"); y += 5.4;

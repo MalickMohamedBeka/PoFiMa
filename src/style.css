@@ -498,3 +498,9 @@ a.principal,a.ecouter{display:grid;place-items:center;text-decoration:none;text-
 .mon-son span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mon-son button{min-height:38px;padding:0 10px;margin-left:6px;border:0;border-radius:8px;background:#EAEEF3;color:#161A28;font-weight:600;font-size:15px}
 @media (max-width:640px){nav .bouton-arret{display:none}}@media (max-aspect-ratio:1/1) and (max-height:700px){.mes-lectures{display:none}}
 .reel .consigne span{text-shadow:0 0 6px rgb(20 8 30/.9),0 0 18px rgb(20 8 30/.8)}
+.conseils{padding-bottom:0}.conseils .ecoutes{position:sticky;bottom:0;background:#fff;padding:10px 0 12px;margin-top:4px}.conseils .ecoutes .ecouter{margin:0}.conseils small{margin:0 0 12px}
+/* Téléphone */
+.defile{touch-action:pan-x pan-y}.pose .defile{touch-action:none}
+.menu.en-bas{left:8px;right:8px;bottom:8px;top:auto;width:auto;max-width:none;z-index:7}.menu.en-bas .vers{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:8px}.menu.en-bas .vers span{display:none}.menu.en-bas .vers button{flex:none;min-height:42px}.menu.en-bas .palette button{flex:1;height:40px;width:auto}.menu.en-bas .palette span,.menu.en-bas .rangee .simple{display:none}.menu.en-bas .palette i{width:25px;height:25px}.menu.en-bas .rangee{justify-content:space-between}
+.arret-tel{display:none}@media (max-width:640px){.arret-tel{display:block;margin:0 0 10px}.pile .arret-pc{display:none}}
+@media (pointer:coarse){.touches,.souris{display:none!important}}

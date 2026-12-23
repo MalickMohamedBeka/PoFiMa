@@ -16,19 +16,33 @@ class Reserve {
   async fetch({ filename }) { if (!RESSOURCES[filename]) throw new Error(`Ressource absente : ${filename}`); return octets(RESSOURCES[filename]); }
 }
 let ouverte;
+// Mots de l'article : ils disent si « robot- / assisted », coupé en fin de ligne, garde son trait d'union
+let lexique = new Set();
+async function apprendre(doc) {
+  const m = lexique = new Set();
+  try { for (let n = 1; n <= Math.min(30, doc.numPages) && m === lexique; n++) {
+    const { items } = await (await doc.getPage(n)).getTextContent();
+    for (const w of items.map((i) => i.str + (i.hasEOL ? "\n" : "")).join("").toLowerCase().replace(/[-\u00ad\u2010]\s*\n/g, "\n~").match(/~?\p{L}+(?:-\p{L}+)*/gu) || []) if (w[0] !== "~") m.add(w);
+  } } catch {}
+}
+function recoller(tout, a, b) {
+  const x = a.toLowerCase(), y = b.toLowerCase();
+  if (lexique.has(x + y)) return a + b; if (lexique.has(`${x}-${y}`)) return `${a}-${b}`;
+  return x.length > 3 && y.length > 3 && lexique.has(x) && lexique.has(y) ? `${a}-${b}` : a + b;
+}
 export async function ouvrir(donnees) {
   const tache = pdfjs.getDocument({ data: donnees.slice(), BinaryDataFactory: Reserve, useWorkerFetch: false, standardFontDataUrl: "x/", wasmUrl: "x/", isEvalSupported: false });
   try {
     const doc = await tache.promise, ancienne = ouverte; ouverte = tache;
     ancienne?.destroy().catch(() => {}); // un seul article à la fois : l'ancien ne reste pas en mémoire
-    return doc;
+    apprendre(doc); return doc;
   } catch (x) { tache.destroy().catch(() => {}); throw x; }
 }
 export const exemple = () => octets(EXEMPLE);
 export const { TextLayer } = pdfjs;
 
 const LIG = { "ﬀ": "ff", "ﬁ": "fi", "ﬂ": "fl", "ﬃ": "ffi", "ﬄ": "ffl", "ﬅ": "st", "ﬆ": "st" };
-export const nettoyer = (t) => t.replace(/[ﬀ-ﬆ]/g, (c) => LIG[c]).replace(/[\ufb50-\ufbff\ufe70-\ufefc]/g, (c) => c.normalize("NFKC")).replace(/(\p{Ll})[-\u00ad\u2010]\s*\n\s*(\p{Ll})/gu, "$1$2").replace(/([\p{L}\d])-\s*\n\s*(?=[\p{L}\d])/gu, "$1-").replace(/\u00ad/g, "").replace(/\s+/g, " ").trim();
+export const nettoyer = (t) => t.replace(/[ﬀ-ﬆ]/g, (c) => LIG[c]).replace(/[\ufb50-\ufbff\ufe70-\ufefc]/g, (c) => c.normalize("NFKC")).replace(/(\p{L}*\p{Ll})[-\u00ad\u2010]\s*\n\s*(\p{Ll}+)/gu, recoller).replace(/([\p{L}\d])-\s*\n\s*(?=[\p{L}\d])/gu, "$1-").replace(/\u00ad/g, "").replace(/\s+/g, " ").trim();
 
 // Titre, auteurs et DOI lus dans le fichier lui-même
 export async function reference(doc) {
@@ -130,7 +144,7 @@ export async function annoter(donnees, marques, { titre, lien, sections, annexe 
   // La pastille suit la dernière ligne ; un marqueur sans texte la porte à son coin
   const fin = (m) => { const n = m.rects.length ? Math.max(...m.rects.map((r) => r[0])) : m.page, r = m.rects.filter((x) => x[0] === n).pop(); return pages[n - 1] && (r || m.point) ? [n, r ? voir(n).vue(r.slice(1)) : stampe(m), !r] : null; };
   const debut = (m) => { const r = m.rects.find((x) => x[0] === m.page); return r ? voir(m.page).vue(r.slice(1)) : stampe(m); };
-  const notees = marques.filter((m) => m.note?.trim() && pages[m.page - 1] && fin(m)).sort((a, b) => a.page - b.page || debut(b)[3] - debut(a)[3]);
+  const notees = marques.filter((m) => m.note?.trim() && pages[m.page - 1] && fin(m));
   const mm = 72 / 25.4, { l: l0, h: h0 } = voir(1), semblable = l0 > 480 && l0 < 680 && h0 > 700 && h0 < 960;
   const suite = marques.length ? annexe?.({ notes: notees, format: semblable ? [l0 / mm, h0 / mm] : "a4" }) : null;
   if (suite) {

@@ -11,10 +11,10 @@ export const oublierPdf = () => magasin("readwrite", (s) => s.delete("courant"))
 export const garderSon = (x) => magasin("readwrite", (s) => (x ? s.put(x, "son") : s.delete("son")));
 export const relireSon = () => magasin("readonly", (s) => s.get("son"));
 // Mes lectures : les notes d'un côté, le PDF de l'autre, pour lister sans rien charger de lourd
-const GARDEES = 12;
+const GARDEES = 40;
 export const lister = async () => ((await magasin("readonly", (s) => s.getAll(), ["lectures"])) || []).sort((a, b) => b.quand - a.quand);
 export const jeter = (id) => magasin("readwrite", (l, p) => { l.delete(id); p.delete(`l:${id}`); }, ["lectures", "pdf"]);
-export const ranger = async (x, pdf) => { await magasin("readwrite", (l, p) => { l.put(x, x.id); if (pdf) p.put(pdf, `l:${x.id}`); }, ["lectures", "pdf"]); for (const v of (await lister()).slice(GARDEES)) await jeter(v.id); };
+export const ranger = async (x, pdf) => { await magasin("readwrite", (l, p) => { l.put(x, x.id); if (pdf) p.put(pdf, `l:${x.id}`); }, ["lectures", "pdf"]); for (const v of (await lister()).filter((q) => !q.aSauver?.fiche && !q.aSauver?.pdf).slice(GARDEES)) await jeter(v.id); }; // seules de vieilles lectures déjà téléchargées laissent la place
 export const sortirPdf = (id) => magasin("readonly", (s) => s.get(`l:${id}`));
 
 let moteur;
@@ -55,7 +55,10 @@ export const habit = (m) => ({ background: teinte(m), ...(trait(m) ? { boxShadow
 /* ---------- Une page : dessin, texte sélectionnable, marques ---------- */
 const Page = React.memo(function Page({ doc, n, echelle, taille, marques, choisie, moteurPdf, noterTaille, racine, saisir }) {
   const boite = useRef(null), toile = useRef(null), texte = useRef(null), pagePdf = useRef(null);
-  const [vue, setVue] = useState(null), [visible, setVisible] = useState(false), [prete, setPrete] = useState(false);
+  // Pendant un zoom, la page s'étire tout de suite ; le dessin net suit dès que le geste s'arrête
+  const [nette, setNette] = useState(echelle);
+  useEffect(() => { if (nette === echelle) return; const t = setTimeout(() => setNette(echelle), 160); return () => clearTimeout(t); }, [echelle, nette]);
+  const [base, setVue] = useState(null), vue = useMemo(() => base?.clone({ scale: echelle }), [base, echelle]), [visible, setVisible] = useState(false), [prete, setPrete] = useState(false);
   useEffect(() => { const o = new IntersectionObserver(([x]) => setVisible(x.isIntersecting), { root: racine.current, rootMargin: "900px 0px" }); o.observe(boite.current); return () => o.disconnect(); }, []);
   useEffect(() => {
     if (!visible) { setPrete(false); return; }
@@ -63,7 +66,7 @@ const Page = React.memo(function Page({ doc, n, echelle, taille, marques, choisi
     (async () => {
       const page = await doc.getPage(n); if (mort) return; pagePdf.current = page;
       const un = page.getViewport({ scale: 1 }); noterTaille(n, un);
-      const v = page.getViewport({ scale: echelle }), d = Math.min(devicePixelRatio || 1, 2.5, Math.sqrt(16e6 / (v.width * v.height))), c = document.createElement("canvas");
+      const v = page.getViewport({ scale: nette }), d = Math.min(devicePixelRatio || 1, 2.5, Math.sqrt(16e6 / (v.width * v.height))), c = document.createElement("canvas");
       c.width = Math.floor(v.width * d); c.height = Math.floor(v.height * d); setVue(v);
       rendu = page.render({ canvas: c, viewport: v, transform: d === 1 ? null : [d, 0, 0, d, 0, 0] });
       await rendu.promise; if (mort) return;
@@ -74,7 +77,7 @@ const Page = React.memo(function Page({ doc, n, echelle, taille, marques, choisi
       const fin = document.createElement("div"); fin.className = "fin-texte"; dest.append(fin); setPrete(true);
     })().catch((x) => { if (!/cancel/i.test(x?.name + x?.message)) console.warn(x); });
     return () => { mort = true; rendu?.cancel(); couche?.cancel(); texte.current?.replaceChildren(); };
-  }, [visible, echelle, doc]);
+  }, [visible, nette, doc]);
   // Page quittée : on rend la mémoire. Pendant un zoom, l'ancien dessin reste jusqu'au nouveau
   useEffect(() => { if (!visible) return; const t = toile.current; return () => { t.querySelectorAll("canvas").forEach((c) => { c.width = c.height = 0; }); t.replaceChildren(); pagePdf.current?.cleanup(); }; }, [visible, doc]);
   return (
@@ -112,6 +115,16 @@ function rectangles(plage, racine, tailles, echelle, convertir) {
   return sortie;
 }
 
+// Ordre de lecture : page, colonne de gauche puis de droite, de haut en bas
+export function ordonner(marques) {
+  const cle = (m) => {
+    const v = ouvertes.vues[m.page], R = m.rects.filter((r) => r[0] === m.page).map((r) => r.slice(1)), q = (R.length ? R : [[m.point[0], m.point[1], m.point[0] + TAILLE, m.point[1] + TAILLE]]).map((r) => (v ? enEcran(v, r) : { left: r[0], top: 842 - r[3], width: r[2] - r[0] }));
+    const bord = R.length ? Math.min(...q.map((z) => z.left)) : q[0].left + q[0].width;
+    return [m.page, bord > (v?.width || 595) / 2 - 6 ? 1 : 0, Math.min(...q.map((z) => z.top))];
+  };
+  return marques.map((m) => [cle(m), m]).sort(([a], [b]) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]).map(([, m]) => m);
+}
+
 export default function Lecture({ doc, moteurPdf, marques, setMarques, phase, sections, choisie, choisir, cible, positionInitiale, surPosition, dire, annuler, peutAnnuler, panneau }) {
   const zone = useRef(null), vues = useRef({});
   const [large, setLarge] = useState(0), [zoom, setZoom] = useState(1), [tailles, setTailles] = useState({});
@@ -132,15 +145,28 @@ export default function Lecture({ doc, moteurPdf, marques, setMarques, phase, se
     z.scrollTo({ top: p.offsetTop + p.offsetHeight * part - 14, behavior: doux ? "smooth" : "auto" });
   }, []);
   // Un changement de taille garde la ligne lue sous les yeux
-  useLayoutEffect(() => { if (large && tailles[1]) { voyage.current = true; aller(...ancre.current); requestAnimationFrame(() => { voyage.current = false; }); } }, [echelle, large, Object.keys(tailles).length]);
+  useLayoutEffect(() => { if (large && tailles[1]) { voyage.current = true; aller(...ancre.current); { const w = zone.current; w.scrollLeft = cote.current * w.scrollWidth - w.clientWidth / 2; } requestAnimationFrame(() => { voyage.current = false; }); } }, [echelle, large, Object.keys(tailles).length]);
+  const garde = useRef(0), cote = useRef(0.5);
+  // Deux doigts : zoom de l'article seul, la barre d'outils ne bouge pas
+  const echelleRef = useRef(1); echelleRef.current = zoom;
+  useEffect(() => {
+    const z = zone.current; let d0 = 0, z0 = 1, image = 0;
+    const ecart = (e) => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+    const debut = (e) => { if (e.touches.length === 2) { d0 = ecart(e); z0 = echelleRef.current; } };
+    const bouge = (e) => { if (e.touches.length !== 2 || !d0) return; e.preventDefault(); const k = Math.max(1, Math.min(4, z0 * ecart(e) / d0)); cancelAnimationFrame(image); image = requestAnimationFrame(() => setZoom(k)); };
+    const fin = (e) => { if (e.touches.length < 2) d0 = 0; };
+    z.addEventListener("touchstart", debut, { passive: true }); z.addEventListener("touchmove", bouge, { passive: false }); z.addEventListener("touchend", fin); z.addEventListener("touchcancel", fin);
+    return () => { cancelAnimationFrame(image); z.removeEventListener("touchstart", debut); z.removeEventListener("touchmove", bouge); z.removeEventListener("touchend", fin); z.removeEventListener("touchcancel", fin); };
+  }, []);
   const surDefilement = () => {
+    const w = zone.current; if (!voyage.current && w.scrollWidth > w.clientWidth + 2) cote.current = (w.scrollLeft + w.clientWidth / 2) / w.scrollWidth;
     const z = zone.current; let trouve;
     for (const p of z.querySelectorAll(".page")) if (p.offsetTop + p.offsetHeight > z.scrollTop + 20) { trouve = p; break; }
     if (!trouve) return;
     const n = +trouve.dataset.page;
     if (!voyage.current) { ancre.current = [n, Math.max(0, (z.scrollTop + 14 - trouve.offsetTop) / trouve.offsetHeight)]; surPosition(ancre.current); }
     const milieu = [...z.querySelectorAll(".page")].find((p) => p.offsetTop + p.offsetHeight > z.scrollTop + z.clientHeight / 2); setPage(milieu ? +milieu.dataset.page : n);
-    setMenu(null);
+    if (performance.now() > garde.current) setMenu(null);
   };
   useEffect(() => { if (!cible) return; const v = vues.current[cible.page], m = marques.find((x) => x.id === choisie), q = m?.rects[0]; aller(cible.page, v ? Math.max(0, Math.min(v.convertToViewportPoint(q ? q[1] : m?.point[0] || 0, cible.y)[1], v.convertToViewportPoint(q ? q[3] : m?.point[0] || 0, cible.y)[1]) / v.height - 0.16) : 0, true); }, [cible]);
   useEffect(() => { const z = zone.current, f = (e) => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); setZoom((x) => Math.max(0.4, Math.min(4, x * Math.exp(-e.deltaY / 300)))); }; z.addEventListener("wheel", f, { passive: false }); return () => z.removeEventListener("wheel", f); }, []);
@@ -157,6 +183,10 @@ export default function Lecture({ doc, moteurPdf, marques, setMarques, phase, se
       const rects = rectangles(plage, z, tailles, echelle, convertir); if (!rects.length) return setMenu(null);
       const q = [...plage.getClientRects()].filter((x) => x.width > 1.5), h = z.parentElement.getBoundingClientRect(), der = q[q.length - 1] || plage.getBoundingClientRect(), haut = q[0] || der;
       const dessous = der.bottom + 262 < h.bottom;
+      if (h.width <= 640) { // téléphone : menu posé en bas, l'article remonte s'il le faut
+        const trop = der.bottom - (h.bottom - 214); if (trop > 0) { garde.current = performance.now() + 500; z.scrollTop += Math.min(trop, Math.max(0, haut.top - h.top - 12)); }
+        return setMenu({ texte, rects, bas: true });
+      }
       setMenu({ texte, rects, x: Math.max(8, Math.min(h.width - 372, der.right - h.left - 170)), y: dessous ? der.bottom - h.top + 10 : Math.max(8, haut.top - h.top - 232) });
     };
     const change = () => {
@@ -252,7 +282,7 @@ export default function Lecture({ doc, moteurPdf, marques, setMarques, phase, se
       </div>
       {cadre && (() => { const h = zone.current.parentElement.getBoundingClientRect(); return <div className="cadre" style={{ left: Math.min(cadre.x, cadre.x2) + cadre.b.left - h.left, top: Math.min(cadre.y, cadre.y2) + cadre.b.top - h.top, width: Math.abs(cadre.x2 - cadre.x), height: Math.abs(cadre.y2 - cadre.y), background: FEUTRES[phase] }} />; })()}
 
-      {menu && <div className="menu" style={{ left: menu.x, top: menu.y }} role="toolbar" aria-label="Marquer ce passage" onPointerDown={(e) => e.preventDefault()}>
+      {menu && <div className={`menu ${menu.bas ? "en-bas" : ""}`} style={menu.bas ? undefined : { left: menu.x, top: menu.y }} role="toolbar" aria-label="Marquer ce passage" onPointerDown={(e) => e.preventDefault()}>
         <div className="vers"><span>Vers la fiche</span>{proches.map((x) => <button key={x.cle} style={{ background: TEINTES_SECTION[x.cle].fond, borderBottom: `3px solid ${TEINTES_SECTION[x.cle].trait}` }} onClick={() => creer({ section: x.cle, phase: x.phase })}>{x.court}</button>)}</div>
         <div className="palette"><span>Surligner</span>{Object.entries(COULEURS).map(([c, n]) => <button key={c} aria-label={`Surligner en ${n.toLowerCase()}`} title={`${n}${c === FEUTRES[phase] ? " (H)" : ""}`} className={c === FEUTRES[phase] ? "defaut" : ""} onClick={() => creer({ couleur: c })}><i style={{ background: c }} /></button>)}</div>
         <div className="rangee">
@@ -268,8 +298,8 @@ export default function Lecture({ doc, moteurPdf, marques, setMarques, phase, se
         <span className="loupe"><button aria-label="Réduire" title="Réduire" onClick={() => setZoom((x) => Math.max(0.4, x / 1.15))}><Trace d={T.moins} /></button>
           <button className="pourcent" title="Ajuster à la largeur" onClick={() => setZoom(1)}>{Math.round(echelle * 75)} %</button>
           <button aria-label="Agrandir" title="Agrandir" onClick={() => setZoom((x) => Math.min(4, x * 1.15))}><Trace d={T.plus} /></button></span>
-        <span className="epingler">{Object.entries(MARQUEURS).map(([k, m]) => <button key={k} aria-pressed={outil === k} aria-label={`Poser : ${m.nom}`} title={`Poser : ${m.nom}`} onClick={() => setOutil(outil === k ? null : k)}><Marqueur cle={k} /></button>)}</span>
-        <button aria-pressed={outil === "zone"} aria-label="Marquer une zone" title="Marquer une zone (figure, page scannée)" onClick={() => setOutil(outil === "zone" ? null : "zone")}><Trace d={T.zone} /></button>
+        <span className="epingler">{Object.entries(MARQUEURS).map(([k, m]) => <button key={k} aria-pressed={outil === k} aria-label={`Poser : ${m.nom}`} title={`Poser : ${m.nom}`} onClick={() => { dire(""); setOutil(outil === k ? null : k); }}><Marqueur cle={k} /></button>)}</span>
+        <button aria-pressed={outil === "zone"} aria-label="Marquer une zone" title="Marquer une zone (figure, page scannée)" onClick={() => { dire(""); setOutil(outil === "zone" ? null : "zone"); }}><Trace d={T.zone} /></button>
         <button disabled={!peutAnnuler} aria-label="Annuler" title="Annuler (Ctrl+Z)" onClick={annuler}><Trace d={T.annuler} /></button>
         {panneau}
       </div>
@@ -281,7 +311,7 @@ export default function Lecture({ doc, moteurPdf, marques, setMarques, phase, se
 /* ---------- La liste des marques ---------- */
 export function Marques({ marques, setMarques, choisie, choisir, voir, sections }) {
   const [filtre, setFiltre] = useState(""), liste = useRef(null);
-  const tri = [...marques].sort((a, b) => a.page - b.page || (b.rects[0]?.[4] ?? b.point[1]) - (a.rects[0]?.[4] ?? a.point[1]));
+  const tri = ordonner(marques);
   const vues = filtre ? tri.filter((m) => m.marque === filtre) : tri;
   const change = (id, x) => setMarques((l) => l.map((m) => (m.id === id ? { ...m, ...x } : m)));
   useEffect(() => { if (choisie) { setFiltre(""); setTimeout(() => liste.current?.querySelector(".ouverte")?.scrollIntoView({ block: "nearest", behavior: "smooth" }), 30); } }, [choisie]);
