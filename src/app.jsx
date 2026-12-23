@@ -770,6 +770,7 @@ function App() {
     { titre: "On fait le tour ?", texte: "En une minute, je vous montre comment lire un article, le marquer et repartir avec votre fiche." },
     { cible: ".compact", titre: "Votre minuteur", texte: "Le temps de la phase en cours. Le bouton coloré démarre ou suspend. La barre Espace fait pareil.", avant: montrerExemple },
     { cible: ".rond.clair", titre: "Fini plus tôt ?", texte: "Passez à l'étape suivante sans attendre la fin du temps. Le temps réellement passé est gardé dans le bilan.", avant: montrerExemple },
+    { cible: innerWidth > 640 ? ".bouton-arret" : "nav [aria-label='Réglages']", titre: "Arrêter quand vous voulez", texte: `${innerWidth > 640 ? "Ce bouton permet" : "Dans les réglages, « Arrêter ou recommencer » permet"} d'ajouter 5 minutes, de refaire l'étape ou de quitter l'article. Rien n'est perdu : tout va dans « Mes lectures ».`, avant: montrerExemple },
     { cible: ".menu", titre: "Sélectionnez une phrase", texte: "Ce menu paraît. Envoyez le passage dans la bonne partie de la fiche, surlignez-le, ajoutez une note ou un marqueur.", avant: selectionner, apres: () => getSelection().removeAllRanges() },
     { cible: ".epingler", titre: "Cinq marqueurs", texte: "Passage clé, garde-fou, à éclaircir, à citer, à suivre. Choisissez-en un, cliquez sur la page. Mal placé ? Faites-le glisser au bon endroit.", avant: montrerExemple },
     { cible: ".outils [aria-label='Marquer une zone']", titre: "Figures et pages scannées", texte: "Quand il n'y a pas de texte à sélectionner, tracez un rectangle autour de ce qui compte.", avant: montrerExemple },
@@ -837,7 +838,11 @@ function App() {
       if (!n.fini && n.n >= (n.seuil || 3)) setTimeout(() => { if (!document.querySelector("dialog[open], .guide, .accueil")) setAvisOuvert(true); }, 1200);
     } catch (x) { if (x?.name === "AbortError" || x?.code === "declined") return; dire("Le PDF n'a pas été enregistré. Réessayez."); }
   };
-  const enregistrer = () => livrer(nommer("Fiche de lecture", titre), creerPdf({ titre, fiche, etat, temps: s.temps, debut: s.debut, lecteur: r.lecteur, prevu: r, phases: PHASES, sections: SECTIONS, marques: ordonner(marques), marqueurs: MARQUEURS }), "fiche");
+  const enregistrer = async () => {
+    const images = {};
+    if (pdf) for (const m of marques) if (!m.texte && m.rects.length) images[m.id] = await pdf.moteur.decouper(pdf.doc, m.rects[0]).catch(() => null);
+    return livrer(nommer("Fiche de lecture", titre), creerPdf({ images, titre, fiche, etat, temps: s.temps, debut: s.debut, lecteur: r.lecteur, prevu: r, phases: PHASES, sections: SECTIONS, marques: ordonner(marques), marqueurs: MARQUEURS }), "fiche");
+  };
   const enregistrerAnnote = async () => {
     setCharge(true); let octets;
     try { octets = await pdf.moteur.annoter(pdf.octets, ordonner(marques), { titre, sections: SECTIONS, lien: SITE, annexe: (x) => creerNotes({ marques: ordonner(marques), sections: SECTIONS, ...x }) }); }
@@ -929,7 +934,8 @@ function App() {
             <Sablier key={sablier.tour} avance={sablier.avance} coule={actif} />
             <div className="compact-temps"><span>{e.nom}{chrono && ", chrono"}</span><strong role="timer" aria-label={`${mm} minutes ${ss} secondes`}>{mm}:{ss}</strong></div>
             <button className="rond" aria-label={action} title={`${action} (Espace)`} onClick={jouer}><Trace d={actif ? T.pause : T.jouer} t={22} /></button>
-            <button className="rond clair" aria-label={passer} title={`${passer} (T)`} onClick={terminer}><Trace d={T.passer} t={22} /><span>{passer}</span></button></>}
+            <button className="rond clair" aria-label={passer} title={`${passer} (T)`} onClick={terminer}><Trace d={T.passer} t={22} /><span>{passer}</span></button>
+            <button className="rond clair bouton-arret" aria-label="Arrêter ou recommencer" title="Arrêter, recommencer ou quitter l'article" onClick={() => arret.current.showModal()}><Trace d={T.arreter} t={20} /><span>Arrêter</span></button></>}
         </div>}
         <textarea ref={champTitre} rows="1" className={titre.length > 130 ? "tres-long" : titre.length > 65 ? "long" : ""} value={titre} onChange={(x) => setTitre(x.target.value.replace(/\s*\n\s*/g, " "))} onKeyDown={(x) => { if (x.key === "Enter") { x.preventDefault(); x.target.blur(); } }} placeholder="Titre de l'article à lire" aria-label="Titre de l'article" maxLength={400} />
         <nav className="efface">
@@ -938,7 +944,6 @@ function App() {
           {!fini && e.id !== "pause" && <button className="ico bouton-conseils" aria-label="Conseils de lecture" title="Comment bien lire cette partie" aria-expanded={conseils} onClick={(x) => { declencheur.current = x.detail ? null : x.currentTarget; setSonsOuvert(false); setConseils(!conseils); }}><Trace d={T.ampoule} t={22} /></button>}
           <button className="ico bouton-sons" aria-label="Sons" title="Sons et ambiances" aria-expanded={sonsOuvert} onClick={(x) => { declencheur.current = x.detail ? null : x.currentTarget; preparerSon(); setConseils(false); setSonsOuvert(!sonsOuvert); }}><Icone d={r.son && r.sons.length ? I.son : I.muet} /></button>
           {!fini && <button className="ico" aria-pressed={chrono} aria-label="Mode chrono (R)" title={chrono ? "Revenir au Pomodoro (R)" : "Passer en chrono, sans limite (R)"} onClick={basculer}><Icone d={I.inverse} /></button>}
-          {!fini && (pdf || avance > 0 || s.etape > 0) && <button className="ico bouton-arret" aria-label="Arrêter ou recommencer" title="Arrêter ou recommencer" onClick={() => arret.current.showModal()}><Trace d={T.arret} t={22} /></button>}
           {(bureau || window.documentPictureInPicture) && <Bouton label="Mini-fenêtre flottante" d={I.mini} onClick={ouvrirMini} />}
           <Bouton label="Réglages" d={I.regl} onClick={() => dialogue.current.showModal()} />
           <Bouton label={plein ? "Quitter le plein écran (F)" : "Plein écran (F)"} d={plein ? I.reduit : I.plein} onClick={basculerPlein} />
@@ -972,6 +977,7 @@ function App() {
             {!fini && <button className={chrono && actif ? "second" : "principal"} onClick={jouer}>{action}</button>}
             {!fini && e.id !== "pause" && <button className="second" aria-expanded={notes} onClick={() => setNotes(!notes)}>{notes ? "Fermer la fiche" : "Noter"}</button>}
             {!fini && !(chrono && actif) && <button className="second" title="T" onClick={terminer}>{passer}</button>}
+            {!fini && (pdf || avance > 0 || s.etape > 0) && <button className="second" onClick={() => arret.current.showModal()}>Arrêter</button>}
             {!pdf && s.etape === 0 && !actif && !notes && lectures.length > 0 && <button className="second mes-lectures" onClick={() => listeLectures.current.showModal()}>Mes lectures</button>}
             {s.etape === 1 && <button className="second" onClick={() => { agir({ t: "ecarter" }); noter("etat", ""); }}>Écarter l'article</button>}
             {fini && <>

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { COULEURS, FEUTRES, MARQUEURS, TEINTES_SECTION, teinte, trait } from "./marqueurs.js";
 import { MARINE } from "./marque.js";
+import Recherche from "./recherche.jsx";
 
 /* ---------- Mémoire du PDF : sur l'appareil, jamais en ligne ---------- */
 const base = () => new Promise((ok, non) => { const q = indexedDB.open("pofima", 2); q.onupgradeneeded = () => { for (const n of ["pdf", "lectures"]) if (!q.result.objectStoreNames.contains(n)) q.result.createObjectStore(n); }; q.onsuccess = () => { q.result.onversionchange = () => q.result.close(); ok(q.result); }; q.onerror = () => non(q.error); });
@@ -31,7 +32,7 @@ export const Marqueur = ({ cle, t = 22 }) => { const m = MARQUEURS[cle]; return 
   </svg>); };
 
 const Trace = ({ d, t = 20 }) => <svg viewBox="0 0 24 24" width={t} height={t} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
-export const T = { arret: "M12 3v8M6.500 6.500a8 8 0 1 0 11 0", ampoule: "M9 18h6M10 21h4M12 3a6 6 0 0 0-3.600 10.800c.6.500.9 1.200.9 2v.2h5.400v-.2c0-.8.3-1.500.9-2A6 6 0 0 0 12 3z", telecharger: "M12 4v11M7 10.500l5 5 5-5M5 20h14", fait: "M5 12.500l5 5L20 7", ambiance: "M3 19l6-9 4 6 3-4 5 7zM16.500 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4z", moins: "M5 12h14", plus: "M5 12h14M12 5v14", zone: "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 12h8", annuler: "M4 9h10a6 6 0 0 1 0 12h-3M4 9l5-5M4 9l5 5", note: "M4 20l1-5L16 4l4 4L9 19zM14 6l4 4", panneau: "M3 5h18v14H3zM15 5v14", jouer: "M7 4l13 8-13 8z", pause: "M8 5v14M16 5v14", passer: "M5 5l9 7-9 7zM19 5v14", grand: "M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z", livre: "M4 5c3-1 6-1 8 1 2-2 5-2 8-1v14c-3-1-6-1-8 1-2-2-5-2-8-1zM12 6v14", poubelle: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13", copier: "M9 9h11v11H9zM5 15H4V4h11v1" };
+export const T = { arreter: "M6 6h12v12H6z", chercher: "M10.500 17a6.500 6.500 0 1 0 0-13 6.500 6.500 0 0 0 0 13zM15.500 15.500L20 20", arret: "M12 3v8M6.500 6.500a8 8 0 1 0 11 0", ampoule: "M9 18h6M10 21h4M12 3a6 6 0 0 0-3.600 10.800c.6.500.9 1.200.9 2v.2h5.400v-.2c0-.8.3-1.500.9-2A6 6 0 0 0 12 3z", telecharger: "M12 4v11M7 10.500l5 5 5-5M5 20h14", fait: "M5 12.500l5 5L20 7", ambiance: "M3 19l6-9 4 6 3-4 5 7zM16.500 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4z", moins: "M5 12h14", plus: "M5 12h14M12 5v14", zone: "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 12h8", annuler: "M4 9h10a6 6 0 0 1 0 12h-3M4 9l5-5M4 9l5 5", note: "M4 20l1-5L16 4l4 4L9 19zM14 6l4 4", panneau: "M3 5h18v14H3zM15 5v14", jouer: "M7 4l13 8-13 8z", pause: "M8 5v14M16 5v14", passer: "M5 5l9 7-9 7zM19 5v14", grand: "M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z", livre: "M4 5c3-1 6-1 8 1 2-2 5-2 8-1v14c-3-1-6-1-8 1-2-2-5-2-8-1zM12 6v14", poubelle: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13", copier: "M9 9h11v11H9zM5 15H4V4h11v1" };
 
 // Un marqueur occupe un carré de 17 points, dans le repère du PDF. Il se loge dans la marge, à gauche de la première ligne
 // telle qu'on la voit : la page peut être tournée ou rognée.
@@ -53,7 +54,7 @@ const enMarge = (r) => {
 export const habit = (m) => ({ background: teinte(m), ...(trait(m) ? { boxShadow: `inset 0 -2px 0 ${trait(m)}` } : {}) });
 
 /* ---------- Une page : dessin, texte sélectionnable, marques ---------- */
-const Page = React.memo(function Page({ doc, n, echelle, taille, marques, choisie, moteurPdf, noterTaille, racine, saisir }) {
+const Page = React.memo(function Page({ doc, n, echelle, taille, marques, choisie, moteurPdf, noterTaille, racine, saisir, trouves }) {
   const boite = useRef(null), toile = useRef(null), texte = useRef(null), pagePdf = useRef(null);
   // Pendant un zoom, la page s'étire tout de suite ; le dessin net suit dès que le geste s'arrête
   const [nette, setNette] = useState(echelle);
@@ -84,6 +85,7 @@ const Page = React.memo(function Page({ doc, n, echelle, taille, marques, choisi
     <div className="page" ref={boite} data-page={n} data-prete={prete || undefined} style={{ width: taille[0] * echelle, height: taille[1] * echelle, "--total-scale-factor": echelle }}>
       <div className="toile" ref={toile} />
       {vue && visible && <div className="marques-page">{marques.map((m) => m.rects.filter((r) => r[0] === n).map((r, i) => <i key={m.id + i} className={m.id === choisie ? "choisie" : ""} style={{ ...enEcran(vue, r.slice(1)), ...habit(m) }} />))}</div>}
+      {vue && visible && trouves && <div className="trouves">{trouves.map((t) => t.rects.map((r, i) => <i key={t.k + "-" + i} className={t.ici ? "ici" : ""} style={enEcran(vue, r)} />))}</div>}
       <div className="textLayer" ref={texte} />
       {vue && visible && <div className="epingles">{marques.filter((m) => m.page === n).map((m) => {
         if (!m.marque && !m.note) return null;
@@ -237,6 +239,7 @@ export default function Lecture({ doc, moteurPdf, marques, setMarques, phase, se
     el.addEventListener("pointermove", bouger); el.addEventListener("pointerup", fin); el.addEventListener("pointercancel", fin); addEventListener("keydown", echap, true);
   };
   const touche = useRef(null); touche.current = (e) => {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "f" && !document.querySelector("dialog[open], .guide")) { e.preventDefault(); setCherche(true); return document.getElementById("recherche-article")?.select(); }
     if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || document.querySelector("dialog[open], .guide")) return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); return annuler(); }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -272,14 +275,25 @@ export default function Lecture({ doc, moteurPdf, marques, setMarques, phase, se
       setMenu({ zone: true, texte: "", rects: [[c.n, ...convertir(c.n, c.x, c.y, c.x2, c.y2)]], x: Math.max(8, Math.min(h.width - 372, Math.min(c.x, c.x2) + c.b.left - h.left)), y: bas + 250 < h.height ? bas + 10 : Math.max(8, h.height - 260) });
     },
   };
+  /* Recherche */
+  const [cherche, setCherche] = useState(false), [vus, setVus] = useState({ liste: [], i: 0 });
+  const montrer = useCallback((liste, i) => {
+    setVus({ liste, i }); const t = liste[i], v = t && vues.current[t.page]; if (!v) { if (t) aller(t.page); return; }
+    const q = enEcran(v, t.rects[0]), z = zone.current; aller(t.page, Math.max(0, q.top / v.height - 0.16));
+    const e = echelleVue.current, x = q.left * e; if (z.scrollWidth > z.clientWidth + 2 && (x < z.scrollLeft + 20 || x + q.width * e > z.scrollLeft + z.clientWidth - 20)) z.scrollLeft = x - z.clientWidth / 3;
+  }, []);
+  const echelleVue = useRef(1); echelleVue.current = echelle;
+  const trouves = useMemo(() => { const o = {}; vus.liste.forEach((t, k) => (o[t.page] ||= []).push({ ...t, k, ici: k === vus.i })); return o; }, [vus]);
   const parPage = useMemo(() => { const o = {}; for (const m of marques) for (const n of new Set([m.page, ...m.rects.map((r) => r[0])])) (o[n] ||= []).push(m); return o; }, [marques]);
   const VIDE = useRef([]).current, proches = [...sections].sort((a, b) => (b.phase === phase) - (a.phase === phase));
 
   return (
     <div className={`lecteur ${outil ? "pose" : ""}`}>
       <div className="defile" ref={zone} onScroll={surDefilement} onClick={clic} {...tirer} tabIndex="0" aria-label="Article">
-        {Array.from({ length: doc.numPages }, (_, i) => <Page key={i} racine={zone} doc={doc} n={i + 1} echelle={echelle} taille={tailles[i + 1] || defaut} marques={parPage[i + 1] || VIDE} choisie={choisie} moteurPdf={moteurPdf} noterTaille={noterTaille} saisir={saisir} />)}
+        {Array.from({ length: doc.numPages }, (_, i) => <Page key={i} racine={zone} doc={doc} n={i + 1} echelle={echelle} taille={tailles[i + 1] || defaut} marques={parPage[i + 1] || VIDE} choisie={choisie} moteurPdf={moteurPdf} noterTaille={noterTaille} saisir={saisir} trouves={trouves[i + 1]} />)}
       </div>
+      {cherche && <Recherche {...{ doc, moteurPdf, page, montrer }} fermer={() => { setCherche(false); zone.current?.focus({ preventScroll: true }); }} />}
+      {!cherche && <button className="chercher-tel" aria-label="Chercher dans l'article" onClick={() => { dire(""); setCherche(true); }}><Trace d={T.chercher} t={22} /></button>}
       {cadre && (() => { const h = zone.current.parentElement.getBoundingClientRect(); return <div className="cadre" style={{ left: Math.min(cadre.x, cadre.x2) + cadre.b.left - h.left, top: Math.min(cadre.y, cadre.y2) + cadre.b.top - h.top, width: Math.abs(cadre.x2 - cadre.x), height: Math.abs(cadre.y2 - cadre.y), background: FEUTRES[phase] }} />; })()}
 
       {menu && <div className={`menu ${menu.bas ? "en-bas" : ""}`} style={menu.bas ? undefined : { left: menu.x, top: menu.y }} role="toolbar" aria-label="Marquer ce passage" onPointerDown={(e) => e.preventDefault()}>
@@ -298,6 +312,7 @@ export default function Lecture({ doc, moteurPdf, marques, setMarques, phase, se
         <span className="loupe"><button aria-label="Réduire" title="Réduire" onClick={() => setZoom((x) => Math.max(0.4, x / 1.15))}><Trace d={T.moins} /></button>
           <button className="pourcent" title="Ajuster à la largeur" onClick={() => setZoom(1)}>{Math.round(echelle * 75)} %</button>
           <button aria-label="Agrandir" title="Agrandir" onClick={() => setZoom((x) => Math.min(4, x * 1.15))}><Trace d={T.plus} /></button></span>
+        <button className="chercher-pc" aria-pressed={cherche} aria-label="Chercher dans l'article" title="Chercher dans l'article (Ctrl+F)" onClick={() => { dire(""); setCherche(!cherche); }}><Trace d={T.chercher} /></button>
         <span className="epingler">{Object.entries(MARQUEURS).map(([k, m]) => <button key={k} aria-pressed={outil === k} aria-label={`Poser : ${m.nom}`} title={`Poser : ${m.nom}`} onClick={() => { dire(""); setOutil(outil === k ? null : k); }}><Marqueur cle={k} /></button>)}</span>
         <button aria-pressed={outil === "zone"} aria-label="Marquer une zone" title="Marquer une zone (figure, page scannée)" onClick={() => { dire(""); setOutil(outil === "zone" ? null : "zone"); }}><Trace d={T.zone} /></button>
         <button disabled={!peutAnnuler} aria-label="Annuler" title="Annuler (Ctrl+Z)" onClick={annuler}><Trace d={T.annuler} /></button>

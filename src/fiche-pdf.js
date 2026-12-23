@@ -41,7 +41,7 @@ function papier(format) {
   return { doc, police, pas, entete, pied, W, H };
 }
 
-export function creerPdf({ titre, fiche, etat, temps, debut, lecteur, prevu, phases, sections, marques = [], marqueurs = {} }) {
+export function creerPdf({ titre, fiche, etat, temps, debut, lecteur, prevu, phases, sections, marques = [], marqueurs = {}, images = {} }) {
   const { doc, police, pas, entete, pied } = papier("a4");
   const d = new Date(debut || Date.now()), nomTitre = net(titre) || "Sans titre";
   const date = d.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
@@ -94,7 +94,14 @@ export function creerPdf({ titre, fiche, etat, temps, debut, lecteur, prevu, pha
 
   // Un passage de l'article : citation, page, puis note personnelle
   const citer = (m, c) => {
-    const t = net(m.texte); place(pas(10, 1.45));
+    const t = net(m.texte), im = !t && images[m.id];
+    if (im) { // figure encadrée : l'image elle-même, à sa taille ou réduite pour tenir
+      const k = Math.min(0.3528, (L - 6) / im.l, 95 / im.h), w = im.l * k, h = im.h * k; place(h + 3 + pas(9.5, 1.45));
+      if (c) { doc.setFillColor(...c); doc.rect(G + 1, y + 1, 1.2, h, "F"); }
+      doc.addImage(im.url, "JPEG", G + 6, y + 1, w, h, undefined, "FAST"); doc.setDrawColor(203, 210, 220); doc.setLineWidth(0.2); doc.rect(G + 6, y + 1, w, h); y += h + 2;
+      bloc(`Figure ou zone, p. ${m.page}`, 9.5, false, GRIS, G + 6, L - 6, 1.45); if (net(m.note)) bloc(net(m.note), 10, true, ENCRE, G + 6, L - 6, 1.45); return;
+    }
+    place(pas(10, 1.45));
     if (c) { doc.setFillColor(...c); doc.circle(G + 2, y + 2.7, 1, "F"); }
     bloc(`${t ? `« ${t} »` : m.rects.length ? "Zone marquée" : "Repère"} (p. ${m.page})`, 10, false, ENCRE, G + 6, L - 6, 1.45);
     if (net(m.note)) bloc(net(m.note), 10, true, ENCRE, G + 6, L - 6, 1.45);

@@ -6,6 +6,7 @@ import OUVRIER from "texte:pdfjs-dist/legacy/build/pdf.worker.min.mjs";
 import RESSOURCES from "ressources:pdfjs";
 import EXEMPLE from "./exemple.b64";
 import { MARQUEURS, teinte, trait } from "./marqueurs.js";
+import { plat, simple } from "./mots.js";
 import { ARC, CORAIL, MARINE, NOM, PAGE } from "./marque.js";
 
 pdfjs.GlobalWorkerOptions.workerPort = new Worker(URL.createObjectURL(new Blob([OUVRIER], { type: "text/javascript" })), { type: "module" });
@@ -43,6 +44,57 @@ export const { TextLayer } = pdfjs;
 
 const LIG = { "ﬀ": "ff", "ﬁ": "fi", "ﬂ": "fl", "ﬃ": "ffi", "ﬄ": "ffl", "ﬅ": "st", "ﬆ": "st" };
 export const nettoyer = (t) => t.replace(/[ﬀ-ﬆ]/g, (c) => LIG[c]).replace(/[\ufb50-\ufbff\ufe70-\ufefc]/g, (c) => c.normalize("NFKC")).replace(/(\p{L}*\p{Ll})[-\u00ad\u2010]\s*\n\s*(\p{Ll}+)/gu, recoller).replace(/([\p{L}\d])-\s*\n\s*(?=[\p{L}\d])/gu, "$1-").replace(/\u00ad/g, "").replace(/\s+/g, " ").trim();
+
+/* ---------- Recherche dans l'article ---------- */
+let index = { doc: null, pages: [] };
+// Texte aplati d'une page ; chaque lettre garde le morceau d'où elle vient. Une page est lue une seule fois
+async function lirePage(doc, n) {
+  if (index.doc !== doc) index = { doc, pages: [] };
+  if (index.pages[n]) return index.pages[n];
+  const { items, styles } = await (await doc.getPage(n)).getTextContent(), ou = []; let t = "";
+  const blanc = (k, i) => { if (t && !t.endsWith(" ")) { t += " "; ou.push([k, i]); } };
+  items.forEach((it, k) => {
+    [...it.str].forEach((c, i) => { if (/\s/.test(c)) return blanc(k, i); if (/[-\u00ad\u2010-\u2015]/.test(c)) return; for (const z of plat(c)) { t += z; ou.push([k, i]); } });
+    if (it.hasEOL && !/[-\u00ad\u2010]\s*$/.test(it.str)) blanc(k, it.str.length);
+  });
+  return index.pages[n] = { t, ou, items: items.map((i) => ({ s: i.str, f: styles[i.fontName]?.fontFamily || "serif", m: i.transform, l: i.width })) };
+}
+let regle;
+// Part de la ligne occupée par ses premières lettres : un « i » est plus étroit qu'un « m »
+function part({ s, f }, k) { regle ||= document.createElement("canvas").getContext("2d"); regle.font = `100px ${f}`; const l = [...s], tout = regle.measureText(s).width; return tout ? regle.measureText(l.slice(0, k).join("")).width / tout : k / l.length; }
+export async function chercher(doc, demande, fini = () => false) {
+  const r = await passer(doc, simple(demande), fini, false); if (!r || r.trouves.length || !r.texte) return r;
+  const colle = simple(demande).replace(/ /g, ""); // « robot assisted » trouve aussi « robot-assisted »
+  return colle.length > 4 ? passer(doc, colle, fini, true) : r;
+}
+async function passer(doc, q, fini, serre) {
+  const trouves = []; let texte = false; if (!q) return { trouves, texte: true };
+  for (let n = 1; n <= doc.numPages && trouves.length < 500; n++) {
+    let p = await lirePage(doc, n); if (serre) p = { items: p.items, t: p.t.replace(/ /g, ""), ou: p.ou.filter((_, i) => p.t[i] !== " ") }; if (fini()) return null; if (p.t.trim()) texte = true;
+    for (let a = p.t.indexOf(q); a >= 0 && trouves.length < 500; a = p.t.indexOf(q, a + q.length)) {
+      const morceaux = new Map(); for (const [k, i] of p.ou.slice(a, a + q.length)) { const x = morceaux.get(k); if (x) x[1] = i + 1; else morceaux.set(k, [i, i + 1]); }
+      const rects = []; for (const [k, [de, au]] of morceaux) {
+        const it = p.items[k], { m, l } = it, total = [...it.s].length; if (!total || !l || de >= total) continue;
+        // Le morceau occupe une part de la ligne, dans le sens de l'écriture
+        const e = Math.hypot(m[0], m[1]) || 1, u = [m[0] / e, m[1] / e], h = Math.hypot(m[2], m[3]), v = [m[2] / (h || 1), m[3] / (h || 1)], A = l * part(it, de), B = l * part(it, Math.min(au, total));
+        const c = [[A, -0.22 * h], [B, -0.22 * h], [A, 0.82 * h], [B, 0.82 * h]].map(([x, y]) => [m[4] + u[0] * x + v[0] * y, m[5] + u[1] * x + v[1] * y]);
+        rects.push([Math.min(...c.map((z) => z[0])), Math.min(...c.map((z) => z[1])), Math.max(...c.map((z) => z[0])), Math.max(...c.map((z) => z[1]))]);
+      }
+      if (rects.length) trouves.push({ page: n, rects });
+    }
+  }
+  return { trouves, texte };
+}
+
+/* ---------- Image d'une zone encadrée, pour la fiche ---------- */
+export async function decouper(doc, [n, ...r]) {
+  const page = await doc.getPage(n), un = page.getViewport({ scale: 1 }), coins = [un.convertToViewportPoint(r[0], r[1]), un.convertToViewportPoint(r[2], r[3])];
+  const g = Math.max(0, Math.min(coins[0][0], coins[1][0])), h = Math.max(0, Math.min(coins[0][1], coins[1][1])), l = Math.min(un.width, Math.max(coins[0][0], coins[1][0])) - g, H = Math.min(un.height, Math.max(coins[0][1], coins[1][1])) - h;
+  if (l < 4 || H < 4) return null;
+  const k = Math.min(3, 1500 / Math.max(l, H)), c = document.createElement("canvas"); c.width = Math.round(l * k); c.height = Math.round(H * k);
+  await page.render({ canvas: c, viewport: page.getViewport({ scale: k, offsetX: -g * k, offsetY: -h * k }), background: "#fff" }).promise;
+  const image = { url: c.toDataURL("image/jpeg", 0.88), l, h: H }; c.width = c.height = 0; return image;
+}
 
 // Titre, auteurs et DOI lus dans le fichier lui-même
 export async function reference(doc) {
