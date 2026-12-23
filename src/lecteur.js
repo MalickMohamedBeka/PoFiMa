@@ -166,18 +166,24 @@ export async function annoter(donnees, marques, { titre, lien, sections, annexe 
   const icone = (cle, x, y, t, angle) => {
     // Page tournée : le marqueur reste droit pour le lecteur
     const a = (angle * Math.PI) / 180, C = Math.round(Math.cos(a)), S = Math.round(Math.sin(a)), X = x + t / 2, Y = y + t / 2;
-    const m = MARQUEURS[cle], e = t / 24, ops = versPdf, c = hexa(m.couleur).map(f).join(" "), n = ENCRE.map(f).join(" ");
-    return [`q ${C} ${S} ${-S} ${C} ${f(X - C * X + S * Y)} ${f(Y - S * X - C * Y)} cm`, `${f(e)} 0 0 ${f(-e)} ${f(x)} ${f(y + t)} cm 1 J 1 j ${n} RG`, `${c} rg 1.5 w`, ops(m.forme), "B",
-      m.trait ? `2.2 w\n${ops(m.trait)}\nS` : "", m.plein ? `${n} rg\n${ops(m.plein)}\nf` : "", "Q"].join("\n");
+    const m = MARQUEURS[cle], e = t / 24, ops = versPdf, n = ENCRE.map(f).join(" ");
+    return [`q ${C} ${S} ${-S} ${C} ${f(X - C * X + S * Y)} ${f(Y - S * X - C * Y)} cm`, `${f(e)} 0 0 ${f(-e)} ${f(x)} ${f(y + t)} cm 1 J 1 j ${n} RG`, `${n} rg 1.5 w`, ops(m.forme), "B",
+      m.trait ? `1 1 1 RG 2.4 w\n${ops(m.trait)}\nS` : "", m.plein ? `1 1 1 rg\n${ops(m.plein)}\nf` : "", "Q"].join("\n");
   };
 
   for (const m of marques) {
     const section = sections.find((s) => s.cle === m.section)?.nom;
-    const c = hexa(teinte(m)), s = trait(m) && hexa(trait(m)), E = 1.5;
+    const fond = teinte(m), c = fond ? hexa(fond) : ENCRE, s = trait(m) && hexa(trait(m)), E = 1.5;
     for (const n of new Set(m.rects.map((r) => r[0]))) {
       const page = pages[n - 1]; if (!page) continue;
       const R = m.rects.filter((r) => r[0] === n).map((r) => r.slice(1));
       const boite = [Math.min(...R.map((r) => r[0])), Math.min(...R.map((r) => r[1])), Math.max(...R.map((r) => r[2])), Math.max(...R.map((r) => r[3]))].map(f);
+      if (!fond) { // marqueur seul : pointillé sous le texte, ou cadre autour d'une figure
+        const plume = `${ENCRE.map(f).join(" ")} RG 1 J 1.6 w [0 3.4] 0 d`, ligne = ([a, b, x, y]) => ({ 90: [x - 1, b, x - 1, y], 180: [a, y - 1, x, y - 1], 270: [a + 1, b, a + 1, y] }[tourne(page)] || [a, b + 1, x, b + 1]).map(f);
+        const trace = R.map((r) => { const [a, b, x, y] = m.texte ? ligne(r) : r.map(f); return m.texte ? `${a} ${b} m ${x} ${y} l S` : `${f(+a + 1)} ${f(+b + 1)} ${f(x - a - 2)} ${f(y - b - 2)} re S`; }).join("\n");
+        poser(page, { ...(m.texte ? { Subtype: "Underline", QuadPoints: R.flatMap(([a, b, x, y]) => [a, y, x, y, a, b, x, b].map(f)) } : { Subtype: "Square" }), C: ENCRE, CA: 1, Subj: PDFHexString.fromText(MARQUEURS[m.marque].nom) }, `${plume}\n${trace}`, boite);
+        continue;
+      }
       const dessin = `/E gs ${c.map(f).join(" ")} rg\n${R.map(([a, b, x, y]) => `${f(a)} ${f(b)} ${f(x - a)} ${f(y - b)} re f`).join("\n")}${s ? `\n${s.map(f).join(" ")} rg\n${R.map(([a, b, x, y]) => ({ 90: [x - E, b, E, y - b], 180: [a, y - E, x - a, E], 270: [a, b, E, y - b] }[tourne(page)] || [a, b, x - a, E]).map(f).join(" ") + " re f").join("\n")}` : ""}`;
       poser(page, { Subtype: "Highlight", C: s || c, CA: 1, Subj: PDFHexString.fromText(section || "Surlignage"),
         QuadPoints: R.flatMap(([a, b, x, y]) => [a, y, x, y, a, b, x, b].map(f)) }, dessin, boite, { Type: "ExtGState", BM: "Multiply" });

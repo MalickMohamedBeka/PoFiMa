@@ -5,8 +5,8 @@ import TICS from "./tics.b64";
 import { creerNotes, creerPdf } from "./fiche-pdf.js";
 import { MARINE, NOM, SIGNATURE } from "./marque.js";
 import Accueil, { Logo } from "./accueil.jsx";
-import Lecture, { Marques, Marqueur, Trace, T, chargerMoteur, garderPdf, oublierPdf, relirePdf, garderSon, ordonner, jeter, lister, ranger, relireSon, sortirPdf } from "./lecture.jsx";
-import { MARQUEURS, TEINTES_SECTION, teinte, trait } from "./marqueurs.js";
+import Lecture, { habit, Marques, Marqueur, Trace, T, chargerMoteur, garderPdf, oublierPdf, relirePdf, garderSon, ordonner, jeter, lister, ranger, relireSon, sortirPdf } from "./lecture.jsx";
+import { MARQUEURS, TEINTES_SECTION } from "./marqueurs.js";
 import Avis from "./avis.jsx";
 import Guide from "./guide.jsx";
 import Conseils from "./conseils.jsx";
@@ -386,7 +386,7 @@ function decrire(m) {
 
 // Passages envoyés depuis l'article, avec leur page
 const Extraits = ({ marques, voir }) => marques.length > 0 && <ul className="extraits">{marques.map((m) => <li key={m.id}><button type="button" onClick={(x) => { x.preventDefault(); voir?.(m); }}>
-  <mark style={{ background: teinte(m), boxShadow: trait(m) ? `inset 0 -2px ${trait(m)}` : undefined }}>{m.texte || "Zone marquée"}</mark> <em>p. {m.page}</em>{m.note && <span>{m.note}</span>}</button></li>)}</ul>;
+  <mark style={habit(m)}>{m.texte || "Zone marquée"}</mark> <em>p. {m.page}</em>{m.note && <span>{m.note}</span>}</button></li>)}</ul>;
 
 /* La feuille devient la fiche : une page à remplir */
 function Notes({ phase, fiche, noter, titre, setTitre, chercher, cherche, fermer, marques = [], voir, ouvert }) {
@@ -771,6 +771,7 @@ function App() {
     { cible: ".compact", titre: "Votre minuteur", texte: "Le temps de la phase en cours. Le bouton coloré démarre ou suspend. La barre Espace fait pareil.", avant: montrerExemple },
     { cible: ".rond.clair", titre: "Fini plus tôt ?", texte: "Passez à l'étape suivante sans attendre la fin du temps. Le temps réellement passé est gardé dans le bilan.", avant: montrerExemple },
     { cible: innerWidth > 640 ? ".bouton-arret" : "nav [aria-label='Réglages']", titre: "Arrêter quand vous voulez", texte: `${innerWidth > 640 ? "Ce bouton permet" : "Dans les réglages, « Arrêter ou recommencer » permet"} d'ajouter 5 minutes, de refaire l'étape ou de quitter l'article. Rien n'est perdu : tout va dans « Mes lectures ».`, avant: montrerExemple },
+    { cible: ".recherche", titre: "Chercher un mot", texte: "Tapez un mot : PoFiMa le montre dans l'article. Entrée passe au résultat suivant.", avant: montrerExemple },
     { cible: ".menu", titre: "Sélectionnez une phrase", texte: "Ce menu paraît. Envoyez le passage dans la bonne partie de la fiche, surlignez-le, ajoutez une note ou un marqueur.", avant: selectionner, apres: () => getSelection().removeAllRanges() },
     { cible: ".epingler", titre: "Cinq marqueurs", texte: "Passage clé, garde-fou, à éclaircir, à citer, à suivre. Choisissez-en un, cliquez sur la page. Mal placé ? Faites-le glisser au bon endroit.", avant: montrerExemple },
     { cible: ".outils [aria-label='Marquer une zone']", titre: "Figures et pages scannées", texte: "Quand il n'y a pas de texte à sélectionner, tracez un rectangle autour de ce qui compte.", avant: montrerExemple },

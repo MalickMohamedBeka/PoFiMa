@@ -27,8 +27,8 @@ export const chargerMoteur = () => moteur ||= new Promise((ok, non) => {
 });
 
 export const Marqueur = ({ cle, t = 22 }) => { const m = MARQUEURS[cle]; return (
-  <svg className="marqueur" viewBox="0 0 24 24" width={t} height={t} aria-hidden="true" stroke={MARINE} strokeLinecap="round" strokeLinejoin="round">
-    <path d={m.forme} fill={m.couleur} strokeWidth="1.5" />{m.trait && <path d={m.trait} fill="none" strokeWidth="2.2" />}{m.plein && <path d={m.plein} fill={MARINE} stroke="none" />}
+  <svg className="marqueur" viewBox="0 0 24 24" width={t} height={t} aria-hidden="true" strokeLinecap="round" strokeLinejoin="round">
+    <path className="m-forme" d={m.forme} strokeWidth="1.5" />{m.trait && <path className="m-trait" d={m.trait} fill="none" strokeWidth="2.4" />}{m.plein && <path className="m-plein" d={m.plein} stroke="none" />}
   </svg>); };
 
 const Trace = ({ d, t = 20 }) => <svg viewBox="0 0 24 24" width={t} height={t} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
@@ -46,12 +46,15 @@ const versPoint = (v, x, y) => {
   const { width: t } = auBord(v, [0, 0]), g = dedans(x, v.width - t), h = dedans(y, v.height - t), [a, b] = v.convertToPdfPoint(g, h), [c, d] = v.convertToPdfPoint(g + t, h + t);
   return [+Math.min(a, c).toFixed(2), +Math.min(b, d).toFixed(2)];
 };
-const enMarge = (r) => {
-  const v = ouvertes.vues[r[0]]; if (!v) return [Math.max(2, r[1] - 21), r[4] - 15];
-  const q = enEcran(v, r.slice(1)); return versPoint(v, Math.max(2, q.left - 21), q.top - 2);
+// Passage commencé en milieu de ligne : le marqueur va au bord de la colonne, sans couvrir le texte
+const enMarge = (rects) => {
+  const r = rects[0], v = ouvertes.vues[r[0]]; if (!v) return [Math.max(2, r[1] - 21), r[4] - 15];
+  const q = enEcran(v, r.slice(1)), bord = Math.min(...rects.filter((x) => x[0] === r[0]).map((x) => enEcran(v, x.slice(1)).left).filter((x) => x > q.left - v.width * 0.45));
+  return versPoint(v, Math.max(2, bord - 21), q.top - 2);
 };
 // Surlignage libre : aplat. Passage envoyé dans une section : fond pâle et souligné
-export const habit = (m) => ({ background: teinte(m), ...(trait(m) ? { boxShadow: `inset 0 -2px 0 ${trait(m)}` } : {}) });
+// Marqueur seul : pointillé sous le texte, cadre autour d'une figure
+export const habit = (m) => !teinte(m) ? { background: "none", ...(m.texte ? { borderBottom: `2.5px dotted ${MARINE}` } : { border: `2.5px dotted ${MARINE}` }) } : ({ background: teinte(m), ...(trait(m) ? { boxShadow: `inset 0 -2px 0 ${trait(m)}` } : {}) });
 
 /* ---------- Une page : dessin, texte sélectionnable, marques ---------- */
 const Page = React.memo(function Page({ doc, n, echelle, taille, marques, choisie, moteurPdf, noterTaille, racine, saisir, trouves }) {
@@ -184,12 +187,11 @@ export default function Lecture({ doc, moteurPdf, marques, setMarques, phase, se
       const plage = s.getRangeAt(0), texte = moteurPdf.nettoyer(s.toString()); if (!texte) return setMenu(null);
       const rects = rectangles(plage, z, tailles, echelle, convertir); if (!rects.length) return setMenu(null);
       const q = [...plage.getClientRects()].filter((x) => x.width > 1.5), h = z.parentElement.getBoundingClientRect(), der = q[q.length - 1] || plage.getBoundingClientRect(), haut = q[0] || der;
-      const dessous = der.bottom + 262 < h.bottom;
       if (h.width <= 640) { // téléphone : menu posé en bas, l'article remonte s'il le faut
         const trop = der.bottom - (h.bottom - 214); if (trop > 0) { garde.current = performance.now() + 500; z.scrollTop += Math.min(trop, Math.max(0, haut.top - h.top - 12)); }
         return setMenu({ texte, rects, bas: true });
       }
-      setMenu({ texte, rects, x: Math.max(8, Math.min(h.width - 372, der.right - h.left - 170)), y: dessous ? der.bottom - h.top + 10 : Math.max(8, haut.top - h.top - 232) });
+      setMenu({ texte, rects, x: Math.max(8, Math.min(h.width - 372, der.right - h.left - 170)), y: der.bottom - h.top + 10, haut: haut.top - h.top });
     };
     const change = () => {
       // Empêche la sélection de sauter jusqu'en bas de page entre deux lignes
@@ -205,9 +207,14 @@ export default function Lecture({ doc, moteurPdf, marques, setMarques, phase, se
   });
 
   const id = () => Math.random().toString(36).slice(2, 10);
+  // Le menu reste entier à l'écran : sous la sélection s'il y a la place, sinon au-dessus
+  const placer = useCallback((el) => {
+    if (!el || el.classList.contains("en-bas")) return; const H = el.offsetHeight, max = el.parentElement.clientHeight - H - 8, y = el.offsetTop, haut = +el.dataset.haut; if (y <= max) return;
+    el.style.top = `${Math.max(8, haut - H - 10 >= 8 ? haut - H - 10 : max)}px`;
+  }, [menu]);
   const creer = (plus, ouvrir) => {
-    const r = menu.rects[0], marque = plus.marque, m = { id: id(), page: r[0], rects: menu.rects, texte: menu.texte || "", phase, section: "", marque: "", note: "", quand: Date.now(), ...plus };
-    if (marque) m.point = enMarge(r);
+    const r = menu.rects[0], marque = plus.marque, m = { id: id(), page: r[0], rects: menu.rects, texte: menu.texte || "", phase, section: "", marque: "", note: "", quand: Date.now(), ...(plus.section || marque ? {} : { couleur: FEUTRES[phase] }), ...plus };
+    if (marque) m.point = enMarge(m.rects);
     setMarques((l) => [...l, m]); getSelection().removeAllRanges(); setMenu(null); choisir(ouvrir ? m.id : null, ouvrir);
     if (plus.section) dire(`Ajouté à la fiche : ${sections.find((x) => x.cle === plus.section).nom}.`);
   };
@@ -239,7 +246,7 @@ export default function Lecture({ doc, moteurPdf, marques, setMarques, phase, se
     el.addEventListener("pointermove", bouger); el.addEventListener("pointerup", fin); el.addEventListener("pointercancel", fin); addEventListener("keydown", echap, true);
   };
   const touche = useRef(null); touche.current = (e) => {
-    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "f" && !document.querySelector("dialog[open], .guide")) { e.preventDefault(); setCherche(true); return document.getElementById("recherche-article")?.select(); }
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "f" && !document.querySelector("dialog[open], .guide")) { e.preventDefault(); return document.getElementById("recherche-article")?.select(); }
     if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || document.querySelector("dialog[open], .guide")) return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); return annuler(); }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -276,7 +283,7 @@ export default function Lecture({ doc, moteurPdf, marques, setMarques, phase, se
     },
   };
   /* Recherche */
-  const [cherche, setCherche] = useState(false), [vus, setVus] = useState({ liste: [], i: 0 });
+  const [vus, setVus] = useState({ liste: [], i: 0 });
   const montrer = useCallback((liste, i) => {
     setVus({ liste, i }); const t = liste[i], v = t && vues.current[t.page]; if (!v) { if (t) aller(t.page); return; }
     const q = enEcran(v, t.rects[0]), z = zone.current; aller(t.page, Math.max(0, q.top / v.height - 0.16));
@@ -292,11 +299,10 @@ export default function Lecture({ doc, moteurPdf, marques, setMarques, phase, se
       <div className="defile" ref={zone} onScroll={surDefilement} onClick={clic} {...tirer} tabIndex="0" aria-label="Article">
         {Array.from({ length: doc.numPages }, (_, i) => <Page key={i} racine={zone} doc={doc} n={i + 1} echelle={echelle} taille={tailles[i + 1] || defaut} marques={parPage[i + 1] || VIDE} choisie={choisie} moteurPdf={moteurPdf} noterTaille={noterTaille} saisir={saisir} trouves={trouves[i + 1]} />)}
       </div>
-      {cherche && <Recherche {...{ doc, moteurPdf, page, montrer }} fermer={() => { setCherche(false); zone.current?.focus({ preventScroll: true }); }} />}
-      {!cherche && <button className="chercher-tel" aria-label="Chercher dans l'article" onClick={() => { dire(""); setCherche(true); }}><Trace d={T.chercher} t={22} /></button>}
-      {cadre && (() => { const h = zone.current.parentElement.getBoundingClientRect(); return <div className="cadre" style={{ left: Math.min(cadre.x, cadre.x2) + cadre.b.left - h.left, top: Math.min(cadre.y, cadre.y2) + cadre.b.top - h.top, width: Math.abs(cadre.x2 - cadre.x), height: Math.abs(cadre.y2 - cadre.y), background: FEUTRES[phase] }} />; })()}
+      <Recherche {...{ doc, moteurPdf, page, montrer }} fermer={() => zone.current?.focus({ preventScroll: true })} />
+      {cadre && (() => { const h = zone.current.parentElement.getBoundingClientRect(); return <div className="cadre" style={{ left: Math.min(cadre.x, cadre.x2) + cadre.b.left - h.left, top: Math.min(cadre.y, cadre.y2) + cadre.b.top - h.top, width: Math.abs(cadre.x2 - cadre.x), height: Math.abs(cadre.y2 - cadre.y) }} />; })()}
 
-      {menu && <div className={`menu ${menu.bas ? "en-bas" : ""}`} style={menu.bas ? undefined : { left: menu.x, top: menu.y }} role="toolbar" aria-label="Marquer ce passage" onPointerDown={(e) => e.preventDefault()}>
+      {menu && <div className={`menu ${menu.bas ? "en-bas" : ""}`} data-haut={menu.haut ?? 0} style={menu.bas ? undefined : { left: menu.x, top: menu.y }} role="toolbar" aria-label="Marquer ce passage" ref={placer} onPointerDown={(e) => e.preventDefault()}>
         <div className="vers"><span>Vers la fiche</span>{proches.map((x) => <button key={x.cle} style={{ background: TEINTES_SECTION[x.cle].fond, borderBottom: `3px solid ${TEINTES_SECTION[x.cle].trait}` }} onClick={() => creer({ section: x.cle, phase: x.phase })}>{x.court}</button>)}</div>
         <div className="palette"><span>Surligner</span>{Object.entries(COULEURS).map(([c, n]) => <button key={c} aria-label={`Surligner en ${n.toLowerCase()}`} title={`${n}${c === FEUTRES[phase] ? " (H)" : ""}`} className={c === FEUTRES[phase] ? "defaut" : ""} onClick={() => creer({ couleur: c })}><i style={{ background: c }} /></button>)}</div>
         <div className="rangee">
@@ -312,7 +318,6 @@ export default function Lecture({ doc, moteurPdf, marques, setMarques, phase, se
         <span className="loupe"><button aria-label="Réduire" title="Réduire" onClick={() => setZoom((x) => Math.max(0.4, x / 1.15))}><Trace d={T.moins} /></button>
           <button className="pourcent" title="Ajuster à la largeur" onClick={() => setZoom(1)}>{Math.round(echelle * 75)} %</button>
           <button aria-label="Agrandir" title="Agrandir" onClick={() => setZoom((x) => Math.min(4, x * 1.15))}><Trace d={T.plus} /></button></span>
-        <button className="chercher-pc" aria-pressed={cherche} aria-label="Chercher dans l'article" title="Chercher dans l'article (Ctrl+F)" onClick={() => { dire(""); setCherche(!cherche); }}><Trace d={T.chercher} /></button>
         <span className="epingler">{Object.entries(MARQUEURS).map(([k, m]) => <button key={k} aria-pressed={outil === k} aria-label={`Poser : ${m.nom}`} title={`Poser : ${m.nom}`} onClick={() => { dire(""); setOutil(outil === k ? null : k); }}><Marqueur cle={k} /></button>)}</span>
         <button aria-pressed={outil === "zone"} aria-label="Marquer une zone" title="Marquer une zone (figure, page scannée)" onClick={() => { dire(""); setOutil(outil === "zone" ? null : "zone"); }}><Trace d={T.zone} /></button>
         <button disabled={!peutAnnuler} aria-label="Annuler" title="Annuler (Ctrl+Z)" onClick={annuler}><Trace d={T.annuler} /></button>
@@ -346,9 +351,9 @@ export function Marques({ marques, setMarques, choisie, choisir, voir, sections 
           <textarea id={`marque-${m.id}`} rows="2" autoFocus={!m.note && Date.now() - m.quand < 2000} value={m.note} placeholder="Votre note" aria-label="Votre note" onChange={(e) => change(m.id, { note: e.target.value })} />
           <select aria-label="Section de la fiche" value={m.section} onChange={(e) => { const x = sections.find((q) => q.cle === e.target.value); change(m.id, { section: e.target.value, ...(x ? { phase: x.phase } : {}) }); }}>
             <option value="">Pas dans une section</option>{sections.map((x) => <option key={x.cle} value={x.cle}>{x.nom}</option>)}</select>
-          {m.rects.length > 0 && !m.section && <div className="palette">{Object.entries(COULEURS).map(([c, n]) => <button key={c} aria-label={n} title={n} aria-pressed={teinte(m) === c} onClick={() => change(m.id, { couleur: c })}><i style={{ background: c }} /></button>)}</div>}
+          {m.rects.length > 0 && !m.section && <div className="palette">{Object.entries(COULEURS).map(([c, n]) => <button key={c} aria-label={n} title={n} aria-pressed={teinte(m) === c} onClick={() => change(m.id, { couleur: m.marque && m.couleur === c ? undefined : c })}><i style={{ background: c }} /></button>)}</div>}
           <div className="rangee">{Object.entries(MARQUEURS).map(([k, q]) => <button key={k} aria-pressed={m.marque === k} aria-label={q.nom} title={q.nom} onClick={() => {
-            if (m.marque === k && !m.rects.length) return; const r = m.rects[0]; change(m.id, m.marque === k ? { marque: "" } : { marque: k, point: m.point || enMarge(r) }); }}><Marqueur cle={k} /></button>)}
+            if (m.marque === k && !m.rects.length) return; change(m.id, m.marque === k ? { marque: "", couleur: m.couleur || FEUTRES[m.phase] } : { marque: k, point: m.point || enMarge(m.rects), ...(m.marque || m.section ? {} : { couleur: teinte(m) }) }); }}><Marqueur cle={k} /></button>)}
             <button className="supprimer" aria-label="Supprimer" title="Supprimer" onClick={() => { setMarques((l) => l.filter((x) => x.id !== m.id)); choisir(null); }}><Trace d={T.poubelle} /></button></div>
         </div>}
       </li>; })}</ul>
