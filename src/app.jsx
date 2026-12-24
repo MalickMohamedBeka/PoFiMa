@@ -354,7 +354,7 @@ const Choix = ({ label, v, set }) => <label className="reglage"><span>{label}</s
 /* ---------- Fiche de lecture ---------- */
 const ETATS = ["Lu", "À relire", "Écarté"];
 const TYPES = ["Article", "Article de synthèse", "Conférence", "Thèse", "Livre ou chapitre", "Autre"];
-const VIDE = { doi: "", etat: "", idee: "", auteurs: "", annee: "", source: "", type: "Article", mots: "", note: 0, probleme: "", methode: "", resultats: "", limites: "", these: "", contribution: "", perspectives: "" };
+const VIDE = { doi: "", etat: "", idee: "", auteurs: "", annee: "", source: "", type: "Article", mots: "", note: 0, probleme: "", methode: "", resultats: "", limites: "", these: "", contribution: "", perspectives: "", piste: "" };
 // La synthèse suit les trois phases : on note au fil de la lecture
 const SECTIONS = [
   { cle: "probleme", phase: "p1", nom: "Problème et objectif", court: "Problème", aide: "Quelle question, pour quel besoin ?" },
@@ -362,8 +362,9 @@ const SECTIONS = [
   { cle: "methode", phase: "p2", nom: "Méthode et données", court: "Méthode", aide: "Approche, matériel, taille de l'échantillon" },
   { cle: "resultats", phase: "p2", nom: "Résultats clés", court: "Résultats", aide: "Les chiffres à retenir" },
   { cle: "limites", phase: "p3", nom: "Limites et biais", court: "Limites", aide: "Ce qui fragilise les conclusions" },
-  { cle: "perspectives", phase: "p3", nom: "Perspectives", court: "Perspectives", aide: "Pistes ouvertes par les auteurs" },
+  { cle: "perspectives", phase: "p3", nom: "Perspectives", court: "Perspectives", aide: "Suites proposées par les auteurs" },
   { cle: "these", phase: "p3", nom: "Intérêt pour la thèse", court: "Intérêt thèse", aide: "Où et comment je m'en sers" },
+  { cle: "piste", phase: "p3", nom: "Piste à creuser", court: "Piste", aide: "Une idée qui me vient en lisant" },
 ];
 const extraireDoi = (t) => (t.match(/10\.\d{4,9}\/[^\s"<>]+/) || [""])[0].replace(/[.,;)]+$/, "");
 const brut = (t) => new DOMParser().parseFromString(String(t || ""), "text/html").body.textContent.replace(/\s+/g, " ").trim();

@@ -4,7 +4,7 @@ import { simple } from "./mots.js";
 // Où le mot a été trouvé : le titre, une note, un passage…
 function fouiller(x, q) {
   if (!q) return "";
-  const f = x.fiche || {}, champs = [x.titre, f.auteurs, f.source, f.annee, f.mots, f.idee, f.probleme, f.contribution, f.methode, f.resultats, f.limites, f.perspectives, f.these, ...x.marques.flatMap((m) => [m.note, m.texte])];
+  const f = x.fiche || {}, champs = [x.titre, f.auteurs, f.source, f.annee, f.mots, f.idee, f.probleme, f.contribution, f.methode, f.resultats, f.limites, f.perspectives, f.these, f.piste, ...x.marques.flatMap((m) => [m.note, m.texte])];
   const mots = simple(q).split(" "), tout = champs.map(simple); if (!mots.every((m) => tout.some((t) => t.includes(m)))) return null;
   const k = tout.findIndex((t, i) => i && t.includes(mots[0])); if (k < 0 || tout[0].includes(mots[0])) return "";
   const t = champs[k].replace(/\s+/g, " "), a = Math.max(0, simple(t).indexOf(mots[0]) - 30); return `${a ? "…" : ""}${t.slice(a, a + 110)}${t.length > a + 110 ? "…" : ""}`;

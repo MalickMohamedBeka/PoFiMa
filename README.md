@@ -9,7 +9,7 @@ Le temps peut se masquer d'un clic, pour lire sans pression : le minuteur contin
 - Conseils de lecture pour chaque phase, pauses illustrées, sons de concentration
 - Deux PDF à la fin : la fiche de lecture et l'article annoté
 
-**Site : https://pofima.pages.dev** (version 2.11)
+**Site : https://pofima.pages.dev** (version 2.12)
 
 © 2026 Malick MOHAMED BEKA. Tous droits réservés.
 
