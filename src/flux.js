@@ -25,7 +25,8 @@ let essais = 0, reprise = 0, vu = 0, bloque = 0;
 const recharger = (place) => { const src = source; places[src] = place; el.src = src; caler(src); lancer(); };
 const caler = (src) => { const t = places[src]; if (t) el.addEventListener("loadedmetadata", () => { if (source === src && t < el.duration - 1) el.currentTime = t; }, { once: true }); };
 const secourir = (place) => {
-  if (!voulu || reprise) return; places[source] = place; dire(essais ? "coupe" : "charge"); if (essais === 1) erreur();
+  if (!voulu || reprise) return; if (source.startsWith("blob:")) { dire("illisible"); return erreur(); } // fichier personnel : réessayer n'y changerait rien
+  places[source] = place; dire(essais ? "coupe" : "charge"); if (essais === 1) erreur();
   reprise = setTimeout(() => { reprise = 0; if (voulu) recharger(place); }, Math.min(30000, 600 * 2 ** essais++));
 };
 const boucler = () => { if (!voulu) return; places[source] = 0; if (!el.seekable.length || !el.seekable.end(0)) return recharger(0); el.currentTime = 0; lancer(); setTimeout(() => { if (voulu && !reprise && (el.ended || (el.paused && !el.currentTime))) recharger(0); }, 2500); };

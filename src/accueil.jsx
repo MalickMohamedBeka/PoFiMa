@@ -60,14 +60,14 @@ export default function Accueil({ Article, r, regler, Compteur, fermer }) {
           <div className="accueil-texte"><h1 ref={titre} tabIndex="-1">À votre rythme, avec une fiche à la fin</h1>
             <div className="rythmes">
               <div><strong>{mmss(bas)}</strong><b>Pomodoro</b><span>Le temps descend, la pause arrive seule.</span></div>
-              <div><strong>{mmss(haut)}</strong><b>Chrono</b><span>Le temps monte. « Terminé » passe à la suite.</span></div>
+              <div><strong>{mmss(haut)}</strong><b>Chrono</b><span>Le temps monte. « Étape suivante » passe à la suite.</span></div>
             </div>
             <p className="precision">Vous pouvez passer de l'un à l'autre en pleine phase. Chaque phrase surlignée peut rejoindre la fiche, avec son numéro de page.</p></div>
           <div className="accueil-scene"><Fiche /></div>
         </>}
         {i === 3 && <div className="accueil-texte reglages"><h1 ref={titre} tabIndex="-1">Réglez, puis lisez</h1>
           <div className="boite">
-            <label className="reglage"><span>Votre nom sur les fiches</span><input id="accueil-nom" className="nom-pdf" autoComplete="name" value={r.lecteur} maxLength={60} onChange={(x) => regler("lecteur")(x.target.value)} /></label>
+            <label className="reglage"><span>Votre nom sur le PDF</span><input id="accueil-nom" className="nom-pdf" autoComplete="name" value={r.lecteur} maxLength={60} onChange={(x) => regler("lecteur")(x.target.value)} /></label>
             {[["p1", "Survoler", 99], ["p2", "Lire", 99], ["p3", "Critiquer", 99], ["pause", "Pauses", 30]].map(([k, nom, max]) => <Compteur key={k} label={nom} v={r[k]} max={max} set={regler(k)} />)}
             <p>Tout reste modifiable dans les réglages. Vos articles et vos notes restent sur cet appareil.</p>
           </div></div>}

@@ -571,3 +571,23 @@ a.principal,a.ecouter{display:grid;place-items:center;text-decoration:none;text-
 /* Écran de fin sur un écran bas : tout reste atteignable */
 @media (max-height:800px) and (min-aspect-ratio:1/1){.fin main{grid-template-rows:minmax(0,1fr)}.fin .texte{max-height:100%;overflow-y:auto;padding-block:6px;scrollbar-width:thin}}
 @media (max-height:740px) and (min-height:461px) and (min-aspect-ratio:1/1){.fin .bilan{display:none}.fin .texte h1{font-size:clamp(34px,8vh,56px);margin-block:0 6px}.fin .emporter{min-height:64px;padding:8px 12px}.fin .emporter small{display:none}}
+/* Titre : toujours entier, la taille est calculée dans app.jsx */
+.app header textarea,.app header textarea.tres-long,.app.lecture header textarea{max-height:none;overflow:hidden;line-height:1.2;padding:4px 0 3px}
+/* Grand minuteur sur un écran bas */
+@media (min-height:461px) and (max-height:760px) and (min-aspect-ratio:1/1){.app .temps:not(.long){font-size:min(35vh,22vw)}.app:has(header .tres-long) .temps:not(.long){font-size:min(32vh,21vw)}.texte>.actions .second,.texte>.actions .principal{padding-inline:16px}}
+@media (max-height:460px) and (min-aspect-ratio:1/1){.app:not(.pause):not(.fin) main:not(.atelier){grid-template-columns:minmax(0,1.2fr) minmax(270px,1fr)}.app:not(.pause):not(.fin) .texte>.actions{flex-wrap:wrap}}
+/* Outil en main : la consigne passe sous la recherche */
+.aide-outil{top:66px;pointer-events:none}@media (max-width:640px){.aide-outil{top:58px;font-size:15px;padding:8px 12px}}@media (max-height:460px) and (min-aspect-ratio:1/1){.aide-outil{top:46px;font-size:14px;padding:6px 12px}}
+.avis{pointer-events:none;user-select:none;-webkit-user-select:none}
+/* Résultat courant : un double liseré, visible sur tous les fonds */
+.trouves.tour i{background:none;mix-blend-mode:normal;box-shadow:0 0 0 3px transparent,0 0 0 4.5px #fff,0 0 0 6.5px #161A28}
+/* Clavier : on voit toujours où l'on est */
+.fiche button:focus-visible,.etats button:focus-visible,.pertinence button:focus-visible{outline:3px solid #FFD93B;outline-offset:3px}
+/* DOI lisible en entier */
+.doi{flex-wrap:wrap}.doi input{flex:1 1 210px;min-width:0}.doi button{flex:1 0 auto}
+/* Contrastes et cibles au doigt */
+.signature{opacity:.8}.app.d-cafe:not(:has(.reel)) .commandes{color:#3A0F1E}
+@media (max-width:640px){footer .s-pause::before{content:"";position:absolute;inset:-6px -5px}.menu .palette button{min-width:32px}}
+/* Les messages se posent sous la barre du haut, quelle que soit la hauteur du titre */
+.app:not(.lecture) .avis{top:calc(var(--tete,76px) + 6px)}.app.lecture .avis{top:calc(var(--tete,71px) + 61px)}@media (max-height:460px) and (min-aspect-ratio:1/1){.app.lecture .avis{top:calc(var(--tete,56px) + 46px)}}
+.recherche{user-select:none;-webkit-user-select:none}.recherche input{user-select:text;-webkit-user-select:text}

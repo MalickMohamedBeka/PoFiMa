@@ -1,6 +1,6 @@
 // Retrouve le PDF librement accessible d'un article à partir d'un lien ou d'un DOI.
 // Sert au site (fonction Cloudflare) et au programme Windows. Ne contourne aucun accès payant.
-const AGENT = "PoFiMa/1.5 (+https://pofima.pages.dev)", MAX = 60e6;
+const AGENT = "PoFiMa/1.5 (+https://pofima.pages.dev)", MAX = 60e6, PAGE = 4e6, BLOC = 1 << 20;
 const erreur = (code) => Object.assign(new Error(code), { code });
 
 export function adressePermise(u) {
@@ -11,18 +11,29 @@ export function adressePermise(u) {
   if (!h.includes(".") || h.includes(":") || /^[\d.]+$/.test(h) || /(^|\.)(localhost|local|internal|lan|home|corp|test|invalid|arpa|onion)$/.test(h) || /(^|\.)(nip|sslip|xip)\.io$|localtest\.me$/.test(h)) return null;
   return x.href;
 }
-async function lire(rep, max) {
-  const annonce = +rep.headers.get("content-length") || 0;
-  if (annonce > max) { fermer(rep); throw erreur("lourd"); }
-  // Un seul tampon : garder les morceaux puis les recoller doublerait la mémoire d'un gros PDF
-  let o = new Uint8Array(annonce || 1 << 20), n = 0; const r = rep.body.getReader();
+// Le début dit si c'est bien un PDF, quoi qu'annonce le serveur
+const debut = (o) => new TextDecoder("latin1").decode(o.subarray(0, 1024));
+// Lit en blocs de 1 Mo, jamais recopiés dans un grand tampon : Cloudflare ne donne que 128 Mo
+async function lire(rep) {
+  const annonce = +rep.headers.get("content-length") || 0, r = rep.body.getReader(), blocs = []; let n = 0, k = BLOC, pdf = null;
+  const arret = (code) => { r.cancel().catch(() => {}); throw erreur(code); };
   for (;;) {
     const { done, value } = await r.read(); if (done) break;
-    if (n + value.length > max) { r.cancel().catch(() => {}); throw erreur("lourd"); }
-    if (n + value.length > o.length) { const g = new Uint8Array(Math.min(max, Math.max(o.length * 2, n + value.length))); g.set(o); o = g; }
-    o.set(value, n); n += value.length;
+    for (let i = 0; i < value.length;) {
+      if (k === BLOC) { blocs.push(new Uint8Array(BLOC)); k = 0; }
+      const m = Math.min(value.length - i, BLOC - k); blocs.at(-1).set(value.subarray(i, i + m), k); k += m; i += m;
+    }
+    n += value.length;
+    if (pdf === null && n >= 1024) pdf = debut(blocs[0]).includes("%PDF-");
+    if (pdf && Math.max(n, annonce) > MAX) arret("lourd");
+    if (pdf === false && n > PAGE) arret("absent"); // une page web démesurée n'est pas un PDF trop lourd
   }
-  return n === o.length ? o : o.slice(0, n);
+  if (n) blocs.push(blocs.pop().subarray(0, k));
+  return { blocs, taille: n, pdf: pdf ?? (n > 0 && debut(blocs[0]).includes("%PDF-")) };
+}
+function assembler(blocs, taille) {
+  if (blocs.length === 1) return blocs[0];
+  const o = new Uint8Array(taille); let n = 0; for (const b of blocs) { o.set(b, n); n += b.length; } return o;
 }
 // Une réponse laissée ouverte occupe une connexion : Cloudflare n'en permet que six à la fois
 const fermer = (rep) => { rep.body?.cancel().catch(() => {}); };
@@ -40,13 +51,18 @@ async function visiter(url, chercher, limite) {
 }
 const NOMS = { amp: "&", quot: '"', apos: "'", lt: "<", gt: ">", sol: "/", colon: ":", period: ".", equals: "=", quest: "?" };
 const entites = (t) => t.replace(/&(?:#(\d{1,6})|#x([\da-f]{1,5})|([a-z]+));/gi, (e, d, h, n) => (n ? NOMS[n.toLowerCase()] ?? e : String.fromCodePoint(d ? +d : parseInt(h, 16)))).trim();
+// Avance d'une balise à la suivante : une balise jamais fermée arrête tout, au lieu de relire la page à chaque fois
+function* balises(html, nom) {
+  const r = new RegExp(`<${nom}\\b`, "gi");
+  for (let m; (m = r.exec(html));) { const f = html.indexOf(">", r.lastIndex); if (f < 0) return; yield html.slice(m.index, f + 1); r.lastIndex = f + 1; }
+}
 function pdfDansPage(html, url) {
   const attr = (b, n) => (b.match(new RegExp(`\\b${n}\\s*=\\s*("([^"]*)"|'([^']*)'|([^\\s>]+))`, "i")) || []).slice(2).find(Boolean);
   const l = [];
-  for (const b of html.match(/<meta\b[^>]*>/gi) || []) if (/citation_pdf_url|eprints\.document_url|bepress_citation_pdf_url/i.test(attr(b, "name") || attr(b, "property") || "")) l.push(attr(b, "content"));
-  for (const b of html.match(/<link\b[^>]*>/gi) || []) if (/application\/pdf/i.test(attr(b, "type") || "")) l.push(attr(b, "href"));
+  for (const b of balises(html, "meta")) if (/citation_pdf_url|eprints\.document_url|bepress_citation_pdf_url/i.test(attr(b, "name") || attr(b, "property") || "")) l.push(attr(b, "content"));
+  for (const b of balises(html, "link")) if (/application\/pdf/i.test(attr(b, "type") || "")) l.push(attr(b, "href"));
   // Les liens ordinaires en dernier recours : sur une page d'éditeur, ils mènent aussi à des notices ou à des conditions de vente
-  if (!l.some(Boolean)) for (const b of html.match(/<a\b[^>]*>/gi) || []) { const h = attr(b, "href"); if (h && /\.pdf([?#]|$)/i.test(h)) l.push(h); if (l.length > 4) break; }
+  if (!l.some(Boolean)) for (const b of balises(html, "a")) { const h = attr(b, "href"); if (h && /\.pdf([?#]|$)/i.test(h)) l.push(h); if (l.length > 4) break; }
   return [...new Set(l.filter(Boolean).map((x) => { try { return new URL(entites(x), url).href; } catch { return null; } }).filter(Boolean))].slice(0, 4);
 }
 // Le DOI d'une adresse ou d'une phrase, sans la ponctuation qui le suit ; les parenthèses et les anciens <...> peuvent en faire partie
@@ -83,9 +99,10 @@ export async function trouverArticle(entree, chercher = fetch) {
     try {
       const { rep, url } = await visiter(u, chercher, limite);
       if (!rep.ok) { fermer(rep); if ([401, 402, 403].includes(rep.status)) payant = true; continue; }
-      const genre = rep.headers.get("content-type") || "", html = /html/i.test(genre), o = await lire(rep, html ? 4e6 : MAX), tete = new TextDecoder("latin1").decode(o.subarray(0, 1024));
-      if (tete.includes("%PDF-")) return { octets: o, url, nom: nommer(url) };
-      if (html || /<html/i.test(tete)) file.unshift(...pdfDansPage(new TextDecoder().decode(o), url));
+      const html = /html/i.test(rep.headers.get("content-type") || ""), { blocs, taille, pdf } = await lire(rep);
+      // « octets » recolle le tout en un seul morceau : le programme Windows s'en sert, le site envoie les blocs
+      if (pdf) return { blocs, taille, url, nom: nommer(url), get octets() { return assembler(blocs, taille); } };
+      if (taille && (html || /<html/i.test(debut(blocs[0])))) file.unshift(...pdfDansPage(new TextDecoder().decode(assembler(blocs, taille)), url));
     } catch (e) { if (e.code === "lourd") lourd = true; if (e.code === "adresse" && !file.length && vus.size === 1) throw e; }
   }
   throw erreur(lourd ? "lourd" : payant ? "payant" : "absent");

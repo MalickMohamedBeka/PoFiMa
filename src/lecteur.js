@@ -67,6 +67,15 @@ export async function chercher(doc, demande, fini = () => false) {
   const colle = simple(demande).replace(/ /g, ""); // « robot assisted » trouve aussi « robot-assisted »
   return colle.length > 4 ? passer(doc, colle, fini, true) : r;
 }
+// Un mot à moitié en gras arrive en deux morceaux : un seul cadre par ligne
+function reunir(l) {
+  const r = []; for (const q of l) {
+    const d = q[4], p = r[r.length - 1], [a, b, c, e] = d ? [0, 1, 2, 3] : [1, 0, 3, 2]; // d : ligne horizontale ; sinon, page tournée
+    if (p && p[4] === d && Math.min(p[e], q[e]) - Math.max(p[b], q[b]) > 0.5 * Math.min(p[e] - p[b], q[e] - q[b]) && q[a] < p[c] + q[5] * 0.6 && q[c] > p[a] - q[5] * 0.6) { for (const k of [0, 1]) p[k] = Math.min(p[k], q[k]); for (const k of [2, 3]) p[k] = Math.max(p[k], q[k]); }
+    else r.push([...q]);
+  }
+  return r.map((q) => q.slice(0, 4));
+}
 async function passer(doc, q, fini, serre) {
   const trouves = []; let texte = false; if (!q) return { trouves, texte: true };
   for (let n = 1; n <= doc.numPages && trouves.length < 500; n++) {
@@ -78,9 +87,9 @@ async function passer(doc, q, fini, serre) {
         // Le morceau occupe une part de la ligne, dans le sens de l'écriture
         const e = Math.hypot(m[0], m[1]) || 1, u = [m[0] / e, m[1] / e], h = Math.hypot(m[2], m[3]), v = [m[2] / (h || 1), m[3] / (h || 1)], A = l * part(it, de), B = l * part(it, Math.min(au, total));
         const c = [[A, -0.22 * h], [B, -0.22 * h], [A, 0.82 * h], [B, 0.82 * h]].map(([x, y]) => [m[4] + u[0] * x + v[0] * y, m[5] + u[1] * x + v[1] * y]);
-        rects.push([Math.min(...c.map((z) => z[0])), Math.min(...c.map((z) => z[1])), Math.max(...c.map((z) => z[0])), Math.max(...c.map((z) => z[1]))]);
+        rects.push([Math.min(...c.map((z) => z[0])), Math.min(...c.map((z) => z[1])), Math.max(...c.map((z) => z[0])), Math.max(...c.map((z) => z[1])), Math.abs(m[0]) >= Math.abs(m[1]) ? 1 : 0, h]);
       }
-      if (rects.length) trouves.push({ page: n, rects });
+      if (rects.length) trouves.push({ page: n, rects: reunir(rects) });
     }
   }
   return { trouves, texte };

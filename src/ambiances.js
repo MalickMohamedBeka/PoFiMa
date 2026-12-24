@@ -6,7 +6,7 @@ export const SONS = {
   foret: { nom: "Forêt", gain: 1.8 }, feu: { nom: "Feu de bois", gain: 0.85 }, nuit: { nom: "Nuit d'été", gain: 0.9 }, vent: { nom: "Vent", gain: 0.8 }, cafe: { nom: "Café", gain: 0.85 }, train: { nom: "Train", boucle: 7.23975 }, bateau: { nom: "Bateau" }, brun: { nom: "Bruit brun", gain: 0.5 }, perso: { nom: "Mon son", flux: true },
 };
 for (const k in SONS) SONS[k].trait = T[k];
-export const CREDITS = "Pluie : alex36917. Orage : digifishmusic. Vagues : Luftrum. Sons raccourcis et adaptés, CC BY. Ruisseau : gluckose. Forêt : kvgarlic. Vent : felix.blume. Tic-tac : cmorris035. CC0. Feu : ezwa. Nuit : Lisa Redfern. Café : stephan. Domaine public. Oiseaux : projet Moodist, licence Pixabay ou CC0. Coran : récitations de Mishary Alafasy et Abdul Basit Abdus Samad, diffusées par Islamic Network (alquran.cloud) ; de Mohammed Ayyub, Maher Al Muaiqly, Abdurrahman As-Sudais et Yasser Al Dossari, diffusées par MP3Quran (mp3quran.net).";
+export const CREDITS = "Train : SDLx, CC BY 3.0. Pluie : alex36917. Orage : digifishmusic. Vagues : Luftrum. Sons raccourcis et adaptés, CC BY. Ruisseau : gluckose. Forêt : kvgarlic. Vent : felix.blume. Tic-tac : cmorris035. CC0. Feu : ezwa. Nuit : Lisa Redfern. Café : stephan. Domaine public. Oiseaux : projet Moodist, licence Pixabay ou CC0. Coran : récitations de Mishary Alafasy et Abdul Basit Abdus Samad, diffusées par Islamic Network (alquran.cloud) ; de Mohammed Ayyub, Maher Al Muaiqly, Abdurrahman As-Sudais et Yasser Al Dossari, diffusées par MP3Quran (mp3quran.net).";
 
 const tampons = {}, voix = {};
 let ctx, bus, voulus = [], erreur = () => {};

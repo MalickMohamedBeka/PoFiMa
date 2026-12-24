@@ -12,7 +12,19 @@ const G = 20, L = 170, BAS = 277; // marge gauche, largeur utile, limite basse, 
 // Signes présents dans la police : français, grec, signes mathématiques courants. Les autres sont remplacés par un équivalent
 const HORS = /[^\n\x20-\x7e\xa0-\u017f\u0218-\u021b\u037e\u0384-\u03ce\u1e9e\u2010-\u2015\u2018-\u201a\u201c-\u201e\u2020-\u2022\u2026\u202f-\u2030\u2032-\u2033\u2039-\u203a\u2070\u2074-\u2079\u2080-\u2089\u20ac\u2116\u2122\u2190-\u2193\u2202\u2206\u220f\u2211-\u2212\u2215\u2219-\u221a\u221e\u222b\u2248\u2260\u2264-\u2265]+/gu, VOISINS = { "\u207b": "-", "\u2217": "*", "\u223c": "~", "\u22c5": "·", "\u2a7d": "≤", "\u2a7e": "≥", "\u226a": "<<", "\u226b": ">>", "\u2016": "||", "\u2225": "||", "\u2219": "·", "\u27e8": "<", "\u27e9": ">" };
 const proche = (c) => { if (/\p{Cf}|\p{Cc}|\p{Variation_Selector}/u.test(c)) return ""; const k = VOISINS[c] || c.normalize("NFKD").replace(/\p{M}/gu, "").normalize("NFC"); return k.search(HORS) < 0 ? k : "\0"; };
-const net = (t) => String(t || "").normalize("NFC").replace(/\r/g, "").replace(/\xad/g, "").replace(/\t/g, " ").replace(/[\u202f\u00a0]/g, " ").replace(HORS, (g) => [...g].map(proche).join("").replace(/\0+/g, "?")).trim();
+// Texte rangé, sans rien remplacer ; puis les remplacements ; puis les deux
+const propre = (t) => String(t || "").normalize("NFC").replace(/[\r\xad]/g, "").replace(/[\u2028\u2029]/g, "\n").replace(/[\t\u202f\u00a0]/g, " ").trim();
+const adapter = (t) => t.replace(HORS, (g) => [...g].map(proche).join("").replace(/\0+/g, "?"));
+const net = (t) => adapter(propre(t)).trim();
+// Remplacements qui ne changent rien au sens : espaces, ligatures, lettres mathématiques. Un signe privé ou inconnu n'a de dessin nulle part : il reste « ? »
+const PAREIL = /[\p{Cf}\p{Cc}\p{Variation_Selector}\u2000-\u200a\u3000\ufb00-\ufb06\uff01-\uff5e\u{1d400}-\u{1d537}\u{1d56c}-\u{1d7ff}]/u, PERDU = /[\p{Co}\p{Cn}\p{Cs}\ufffd]/gu;
+// Le reste (arabe, chinois, ℝ, ✓, ễ, émojis…) est dessiné par le navigateur, avec ses propres polices
+const manque = (t) => typeof document !== "undefined" && (t.match(HORS) || []).some((g) => [...g].some((c) => !VOISINS[c] && !PAREIL.test(c) && c.search(PERDU) < 0));
+const DROITE = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/u, versGauche = (t) => /^[^\p{L}\u200e]*[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/u.test(t);
+const CHINOIS = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
+const lettres = (t) => (typeof Intl !== "undefined" && Intl.Segmenter ? [...new Intl.Segmenter().segment(t)].map((x) => x.segment) : [...t]);
+// Champs mis bout à bout : une marque invisible empêche la date de passer de l'autre côté d'un nom arabe
+const joindre = (l, signe) => l.filter(Boolean).map((t, i, a) => (i < a.length - 1 && DROITE.test(t) ? `${t}\u200e` : t)).join(signe);
 const enClair = (ms) => { const t = Math.round(ms / 1000), m = Math.floor(t / 60); return m ? `${m} min${t % 60 ? ` ${String(t % 60).padStart(2, "0")} s` : ""}` : `${t} s`; };
 
 const hexa = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
@@ -20,9 +32,56 @@ const hexa = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
 function papier(format) {
   const doc = new jsPDF({ unit: "mm", format, compress: true });
   for (const [nom, b, s] of [["n.ttf", NORMAL, "normal"], ["g.ttf", GRAS, "bold"]]) { doc.addFileToVFS(nom, b); doc.addFont(nom, "Plex", s); }
-  const police = (taille, gras, c = ENCRE) => { doc.setFont("Plex", gras ? "bold" : "normal"); doc.setFontSize(taille); doc.setTextColor(...c); };
+  let corps = [10, false, ENCRE], toile;
+  const police = (taille, gras, c = ENCRE) => { corps = [taille, gras, c]; doc.setFont("Plex", gras ? "bold" : "normal"); doc.setFontSize(taille); doc.setTextColor(...c); };
   const pas = (taille, inter = 1.4) => taille * 0.3528 * inter;
   const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
+
+  /* Texte : la police du PDF partout où elle suffit ; seuls les mots qu'elle ne sait pas écrire deviennent de petites images */
+  const crayon = (px) => { const x = (toile ||= document.createElement("canvas")).getContext("2d"); x.font = `${corps[1] ? "bold " : ""}${px}px "Segoe UI", system-ui, sans-serif`; return x; };
+  // Mots d'une ligne, réunis en morceaux : { t, peint, l } avec leur largeur en mm
+  const assembler = (mots, rtl) => {
+    let de = mots.findIndex((m) => DROITE.test(m.t)), a = mots.reduce((n, m, i) => (DROITE.test(m.t) ? i : n), -1); const l = [];
+    if (rtl) { de = 0; a = mots.length; } else if (a >= 0) while (mots[a + 1] && !/\u200e/.test(mots[a].t) && !/\p{L}/u.test(mots[a + 1].t)) a++; // chiffres et signes suivent le sens de l'arabe
+    mots.forEach((m, i) => {
+      const peint = m.peint || (i >= de && i <= a), d = l[l.length - 1], blanc = i && !m.colle ? " " : "";
+      if (d?.peint === peint) d.t += blanc + m.t; else l.push({ t: m.t, peint, avant: blanc && doc.getTextWidth(" ") });
+    });
+    for (const m of l) m.l = (m.avant || 0) + (m.peint ? (crayon(100).measureText(m.t).width * corps[0] * 0.3528) / 100 : doc.getTextWidth(m.t));
+    return { rtl, morceaux: l, l: l.reduce((n, m) => n + m.l, 0) };
+  };
+  // Lignes d'un texte rangé, à la police en cours : du texte simple, ou des morceaux
+  const couper = (t, w) => t.split("\n").flatMap((p) => {
+    if (!manque(p)) return doc.splitTextToSize(adapter(p), w);
+    const rtl = versGauche(p), lignes = []; let l = [];
+    const file = p.trim().split(/\s+/).flatMap((m) => {
+      const peint = manque(m), t = peint ? m.replace(PERDU, "?") : adapter(m);
+      return CHINOIS.test(t) ? t.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}][^\p{L}\p{N}\p{Ps}\p{Pi}]*|[\p{Ps}\p{Pi}]+[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]?[^\p{L}\p{N}\p{Ps}\p{Pi}]*|[^\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Ps}\p{Pi}]+/gu).map((x, i) => ({ t: x, peint: manque(x), colle: i > 0 })) : t ? [{ t, peint }] : [];
+    });
+    while (file.length) {
+      const m = file.shift();
+      if (assembler([...l, m], rtl).l <= w) { l.push(m); continue; }
+      if (l.length) { lignes.push(assembler(l, rtl)); l = []; file.unshift(m); continue; }
+      // Un mot plus long que la ligne (adresse) : coupé où la place manque
+      const s = lettres(m.t); let a = 1, b = s.length;
+      while (b - a > 1) { const k = (a + b) >> 1; if (assembler([{ ...m, t: s.slice(0, k).join("") }], rtl).l <= w) a = k; else b = k; }
+      lignes.push(assembler([{ ...m, t: s.slice(0, a).join("") }], rtl)); if (a < s.length) file.unshift({ ...m, t: s.slice(a).join(""), colle: false });
+    }
+    if (l.length) lignes.push(assembler(l, rtl)); return lignes;
+  });
+  const largeur = (l) => (typeof l === "string" ? doc.getTextWidth(l) : l.l);
+  // Écrit une ligne sur sa ligne de base ; l'arabe se cale à droite de la largeur w
+  const ecrire = (l, x, y, w) => {
+    if (typeof l === "string") return doc.text(l, x, y);
+    const [taille, , c] = corps, px = taille * 4, em = taille * 0.3528; if (l.rtl) x += w - l.l;
+    for (const m of l.morceaux) {
+      const x0 = x + (m.avant || 0); x += m.l;
+      if (!m.peint) { doc.text(m.t, x0, y); continue; }
+      const lp = Math.ceil(crayon(px).measureText(m.t).width + px * 0.4), hp = Math.ceil(px * 2); toile.width = lp; toile.height = hp;
+      const q = crayon(px); q.fillStyle = `rgb(${c})`; q.direction = l.rtl ? "rtl" : "ltr"; q.textAlign = "left"; q.fillText(m.t, px * 0.2, px * 1.3);
+      doc.addImage(toile.toDataURL("image/png"), "PNG", x0 - em * 0.2, y - em * 1.3, (lp / px) * em, (hp / px) * em, undefined, "FAST");
+    }
+  };
   // Logo : la page puis le cercle du minuteur
   const logo = (gx, gy, e, encre) => {
     const X = (v) => gx + (v - 256) * e, Y = (v) => gy + (v - 240) * e, v = (x, y) => [x * e, y * e];
@@ -35,10 +94,10 @@ function papier(format) {
   const entete = (nom, droite) => {
     doc.setFillColor(...MARINE); doc.rect(0, 0, W, 17, "F"); logo(G, 3.4, 0.0185, [255, 255, 255]);
     police(11, true, [255, 255, 255]); doc.text(nom, G + 13, 10.8);
-    if (droite) { police(9.5, false, [255, 255, 255]); doc.text(droite, W - G, 10.8, { align: "right" }); }
+    if (droite) { police(9.5, false, [255, 255, 255]); const [l] = couper(`\u200e${droite}`, 1e4); ecrire(l, W - G - largeur(l), 10.8, largeur(l)); }
   };
   const pied = () => { logo(G, 284.4, 0.0085, MARINE); police(8.5, false, GRIS); doc.text(NOM, G + 5.6, 288); doc.link(G - 1, 283.5, 20, 6, { url: "https://pofima.pages.dev" }); };
-  return { doc, police, pas, entete, pied, W, H };
+  return { doc, police, pas, couper, largeur, ecrire, entete, pied, W, H };
 }
 
 // Marqueur : sa couleur, contour marine, comme à l'écran
@@ -53,27 +112,27 @@ function dessinerMarqueur(doc, cle, x, y, t) {
   if (m.plein) { doc.setFillColor(...MARINE); tracer(m.plein); doc.fill(); }
 }
 export function creerPdf({ titre, fiche, etat, temps, debut, lecteur, prevu, phases, sections, marques = [], marqueurs = {}, images = {} }) {
-  const { doc, police, pas, entete, pied } = papier("a4");
-  const d = new Date(debut || Date.now()), nomTitre = net(titre) || "Sans titre";
+  const { doc, police, pas, couper, largeur, ecrire, entete, pied } = papier("a4"), dit = (t) => net(t) && propre(t);
+  const d = new Date(debut || Date.now()), nomTitre = dit(titre) || "Sans titre";
   const date = d.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
-  doc.setProperties({ title: `Fiche de lecture : ${nomTitre}`, author: net(lecteur), subject: "Fiche de lecture", creator: NOM });
+  doc.setProperties({ title: `Fiche de lecture : ${nomTitre}`, author: dit(lecteur), subject: "Fiche de lecture", creator: NOM });
   let y = 0;
   const place = (h) => { if (y + h > BAS) { doc.addPage(); y = 22; } };
   const bloc = (t, taille, gras, c, x = G, w = L, inter = 1.4) => {
     police(taille, gras, c);
-    for (const l of doc.splitTextToSize(t, w)) { place(pas(taille, inter)); police(taille, gras, c); y += pas(taille, inter); doc.text(l, x, y - pas(taille, inter) * 0.28); }
+    for (const l of couper(t, w)) { place(pas(taille, inter)); police(taille, gras, c); y += pas(taille, inter); ecrire(l, x, y - pas(taille, inter) * 0.28, w); }
   };
 
-  entete("Fiche de lecture", [net(lecteur), date].filter(Boolean).join("  |  "));
+  entete("Fiche de lecture", joindre([dit(lecteur), date], "  |  "));
 
   // Référence
   y = 26; bloc(nomTitre, nomTitre.length > 110 ? 16 : 20, true, ENCRE, G, L, 1.22);
   y += 1.5;
-  if (net(fiche.auteurs)) bloc(net(fiche.auteurs), 10.5, false, ENCRE);
-  const ref = [net(fiche.type), net(fiche.source), net(fiche.annee)].filter(Boolean).join(", ");
+  if (net(fiche.auteurs)) bloc(dit(fiche.auteurs), 10.5, false, ENCRE);
+  const ref = joindre([dit(fiche.type), dit(fiche.source), dit(fiche.annee)], ", ");
   if (ref) bloc(ref, 10.5, false, GRIS);
   if (net(fiche.doi)) {
-    const t = net(fiche.doi), m = t.match(/10\.\d{4,9}\/\S+/), lien = /^https?:\/\//.test(t) ? t : m ? `https://doi.org/${m[0]}` : null;
+    const t = dit(fiche.doi), m = t.match(/10\.\d{4,9}\/\S+/), lien = /^https?:\/\//.test(t) ? t : m ? `https://doi.org/${m[0]}` : null;
     const y0 = y; bloc(m && !/^https?:/.test(t) ? `DOI : ${m[0]}` : t, 10.5, false, BLEU);
     if (lien && y > y0) doc.link(G, y0, L, y - y0, { url: lien });
   }
@@ -93,34 +152,34 @@ export function creerPdf({ titre, fiche, etat, temps, debut, lecteur, prevu, pha
   // Idée clé, surlignée comme au feutre
   if (net(fiche.idee)) {
     y += 8; police(14, true);
-    const lignes = doc.splitTextToSize(net(fiche.idee), L - 4), h = pas(14, 1.45);
+    const lignes = couper(dit(fiche.idee), L - 4), h = pas(14, 1.45);
     place(Math.min(lignes.length * h + 6, 60));
     police(9, true, GRIS); doc.text(etat === "Écarté" ? "Raison" : "Idée clé", G, y + 1); y += 3.5;
     for (const l of lignes) {
       place(h); police(14, true); doc.setFillColor(...FEUTRE.p1);
-      if (l.trim()) doc.rect(G, y + 0.5, doc.getTextWidth(l) + 4, h - 1, "F");
-      doc.text(l, G + 2, y + h * 0.7); y += h;
+      const large = largeur(l); if (large && (l.morceaux || l.trim())) doc.rect(l.rtl ? G + L - large - 4 : G, y + 0.5, large + 4, h - 1, "F");
+      ecrire(l, G + 2, y + h * 0.7, L - 4); y += h;
     }
   }
 
   // Un passage de l'article : citation, page, puis note personnelle
   const citer = (m, c) => {
-    const t = net(m.texte), im = !t && images[m.id];
+    const t = dit(m.texte), im = !t && images[m.id];
     if (im) { // figure encadrée : l'image elle-même, à sa taille ou réduite pour tenir
       const k = Math.min(0.3528, (L - 6) / im.l, 95 / im.h), w = im.l * k, h = im.h * k; place(h + 3 + pas(9.5, 1.45));
       if (c) { doc.setFillColor(...c); doc.rect(G + 1, y + 1, 1.2, h, "F"); }
       doc.addImage(im.url, "JPEG", G + 6, y + 1, w, h, undefined, "FAST"); doc.setDrawColor(203, 210, 220); doc.setLineWidth(0.2); doc.rect(G + 6, y + 1, w, h); y += h + 2;
-      bloc(`Figure ou zone, p. ${m.page}`, 9.5, false, GRIS, G + 6, L - 6, 1.45); if (net(m.note)) bloc(net(m.note), 10, true, ENCRE, G + 6, L - 6, 1.45); return;
+      bloc(`Figure ou zone, p. ${m.page}`, 9.5, false, GRIS, G + 6, L - 6, 1.45); if (net(m.note)) bloc(dit(m.note), 10, true, ENCRE, G + 6, L - 6, 1.45); return;
     }
-    place(pas(10, 1.45));
-    if (c) { doc.setFillColor(...c); doc.circle(G + 2, y + 2.7, 1, "F"); }
-    bloc(`${t ? `« ${t} »` : m.rects.length ? "Zone marquée" : "Repère"} (p. ${m.page})`, 10, false, ENCRE, G + 6, L - 6, 1.45);
-    if (net(m.note)) bloc(net(m.note), 10, true, ENCRE, G + 6, L - 6, 1.45);
+    place(pas(10, 1.45)); const rtl = versGauche(t); // passage en arabe : la puce passe à droite
+    if (c) { doc.setFillColor(...c); doc.circle(rtl ? G + L - 2 : G + 2, y + 2.7, 1, "F"); }
+    bloc(`${t ? `« ${t} »` : m.rects.length ? "Zone marquée" : "Repère"} (p. ${m.page})`, 10, false, ENCRE, rtl ? G : G + 6, L - 6, 1.45);
+    if (net(m.note)) bloc(dit(m.note), 10, true, ENCRE, rtl && versGauche(m.note) ? G : G + 6, L - 6, 1.45);
   };
 
   // Synthèse
   for (const s of sections) {
-    const t = net(fiche[s.cle]), cites = marques.filter((m) => m.section === s.cle).sort((a, b) => a.page - b.page); if (!t && !cites.length) continue;
+    const t = dit(fiche[s.cle]), cites = marques.filter((m) => m.section === s.cle).sort((a, b) => a.page - b.page); if (!t && !cites.length) continue;
     y += 7; place(7 + pas(10.5, 1.5) * 2);
     police(12.5, true); const { fond, trait } = TEINTES_SECTION[s.cle], large = doc.getTextWidth(s.nom) + 3;
     doc.setFillColor(...hexa(fond)); doc.rect(G, y + 0.6, large, 6, "F"); doc.setFillColor(...hexa(trait)); doc.rect(G, y + 6.6, large, 0.6, "F"); doc.text(s.nom, G + 1.5, y + 5); y += 9;
@@ -144,7 +203,7 @@ export function creerPdf({ titre, fiche, etat, temps, debut, lecteur, prevu, pha
     y += 8; place(24); police(12.5, true); doc.text("Autres passages surlignés", G, y + 5); y += 8;
     libres.forEach((m) => { citer(m, hexa(teinte(m))); y += 1.6; });
   }
-  if (net(fiche.mots)) { y += 6; place(6); bloc(`Mots-clés : ${net(fiche.mots)}`, 10, false, GRIS); }
+  if (net(fiche.mots)) { y += 6; place(6); bloc(`Mots-clés : ${dit(fiche.mots)}`, 10, false, GRIS); }
 
   // Bilan du temps : réel, prévu, écart
   if (total > 0) {
@@ -173,23 +232,11 @@ export function creerPdf({ titre, fiche, etat, temps, debut, lecteur, prevu, pha
 }
 
 /* ---------- Pages ajoutées à la fin de l'article annoté : les notes en clair, puis la légende ---------- */
-const manque = (t) => [...t].some((c) => c.search(HORS) >= 0 && proche(c) === "\0");
-// Écritures absentes de la police (arabe, émojis…) : dessinées par le navigateur, avec ses propres polices
-function peindre(t, taille, large) {
-  const k = 4, px = taille * k, toile = document.createElement("canvas"), x = toile.getContext("2d"), police = `${px}px "Segoe UI", system-ui, sans-serif`, max = Math.floor((large / 0.3528) * k), lignes = [];
-  x.font = police;
-  for (const p of t.split("\n")) { let l = ""; for (const mot of p.split(/\s+/)) { const q = l ? `${l} ${mot}` : mot; if (l && x.measureText(q).width > max) { lignes.push(l); l = mot; } else l = q; } lignes.push(l); }
-  const rtl = /^[^\p{L}]*[\u0590-\u08ff\ufb1d-\ufefc]/u.test(t);
-  return lignes.map((l) => {
-    toile.width = max; toile.height = Math.ceil(px * 1.5); x.font = police; x.fillStyle = `rgb(${ENCRE})`; x.direction = rtl ? "rtl" : "ltr"; x.textAlign = "start"; x.fillText(l, rtl ? max : 0, px * 1.1, max);
-    return toile.toDataURL("image/png");
-  });
-}
 // notes : marques annotées, dans l'ordre de leurs numéros. Rend les octets et, pour chaque note, sa page, sa hauteur et le cadre de son lien (mm)
 export function creerNotes({ marques, notes, sections, format }) {
   const cles = sections.filter((s) => marques.some((m) => m.section === s.cle)), poses = Object.keys(MARQUEURS).filter((k) => marques.some((m) => m.marque === k));
   if (!notes.length && !cles.length && !poses.length) return null;
-  const { doc, police, pas, entete, W, H } = papier(format), D = G + 9, large = W - D - G, places = [];
+  const { doc, police, pas, couper, largeur, ecrire, entete, W, H } = papier(format), D = G + 9, large = W - D - G, places = [];
   entete("Notes de lecture");
   let y = 26; const place = (h) => { if (y + h > H - 20) { doc.addPage(); y = 22; } };
   notes.forEach((m, i) => {
@@ -198,20 +245,13 @@ export function creerNotes({ marques, notes, sections, format }) {
     police(i > 98 ? 6 : 8.5, true, [255, 255, 255]); doc.text(String(i + 1), G + 2.6, y + 2.7, { align: "center", baseline: "middle" });
     police(11, true); doc.text(nom, D, y + 4); police(10.5, true, BLEU); doc.text(p, W - G, y + 4, { align: "right" });
     const l = doc.getTextWidth(p); places.push({ page: doc.getNumberOfPages(), y, lien: [W - G - l - 1, y, l + 2, 6] }); y += 7.5;
-    const t = net(m.texte);
-    if (manque(m.texte || "") && typeof document !== "undefined") { for (const img of peindre(m.texte, 9.5, large - 3)) {
-      place(5.4); doc.setFillColor(...hexa(teinte(m))); doc.rect(D, y, large, 4.7, "F");
-      if (trait(m)) { doc.setFillColor(...hexa(trait(m))); doc.rect(D, y + 4.2, large, 0.5, "F"); }
-      doc.addImage(img, "PNG", D + 1.5, y - 0.2, large - 3, 9.5 * 1.5 * 0.3528, undefined, "FAST"); y += 5.4;
+    if (net(m.texte)) { police(9.5, false); for (const q of couper(propre(m.texte), large - 3)) {
+      place(5.4); police(9.5, false); const w = largeur(q) + 3, x = q.rtl ? D + large - w : D; doc.setFillColor(...hexa(teinte(m))); doc.rect(x, y, w, 4.7, "F");
+      if (trait(m)) { doc.setFillColor(...hexa(trait(m))); doc.rect(x, y + 4.2, w, 0.5, "F"); }
+      ecrire(q, D + 1.5, y + 3.4, large - 3); y += 5.4;
     } y += 1; }
-    else if (t) { police(9.5, false); for (const q of doc.splitTextToSize(t, large - 3)) {
-      place(5.4); police(9.5, false); const w = doc.getTextWidth(q) + 3; doc.setFillColor(...hexa(teinte(m))); doc.rect(D, y, w, 4.7, "F");
-      if (trait(m)) { doc.setFillColor(...hexa(trait(m))); doc.rect(D, y + 4.2, w, 0.5, "F"); }
-      doc.text(q, D + 1.5, y + 3.4); y += 5.4;
-    } y += 1; }
-    const h = pas(10.5, 1.45), note = m.note.trim();
-    if (manque(note) && typeof document !== "undefined") for (const img of peindre(note, 10.5, large)) { place(h); doc.addImage(img, "PNG", D, y, large, 10.5 * 1.5 * 0.3528, undefined, "FAST"); y += h; }
-    else { police(10.5, false); for (const q of doc.splitTextToSize(net(note), large)) { place(h); police(10.5, false); doc.text(q, D, y + h * 0.72); y += h; } }
+    const h = pas(10.5, 1.45); police(10.5, false);
+    for (const q of couper(propre(m.note), large)) { place(h); police(10.5, false); ecrire(q, D, y + h * 0.72, large); y += h; }
     y += 6;
   });
   // Légende : seulement ce qui a servi
