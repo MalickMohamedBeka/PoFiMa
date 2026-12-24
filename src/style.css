@@ -568,3 +568,6 @@ a.principal,a.ecouter{display:grid;place-items:center;text-decoration:none;text-
 /* Petit logo, tout à gauche de la barre de lecture */
 .logo-tete{flex:none;display:grid;place-items:center;margin-right:-4px}.logo-tete .logo{height:22px}
 @media (max-width:900px){.logo-tete{display:none}}
+/* Écran de fin sur un écran bas : tout reste atteignable */
+@media (max-height:800px) and (min-aspect-ratio:1/1){.fin main{grid-template-rows:minmax(0,1fr)}.fin .texte{max-height:100%;overflow-y:auto;padding-block:6px;scrollbar-width:thin}}
+@media (max-height:740px) and (min-height:461px) and (min-aspect-ratio:1/1){.fin .bilan{display:none}.fin .texte h1{font-size:clamp(34px,8vh,56px);margin-block:0 6px}.fin .emporter{min-height:64px;padding:8px 12px}.fin .emporter small{display:none}}

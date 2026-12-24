@@ -49,6 +49,7 @@ const borne = (v, a, b) => Math.min(b, Math.max(a, v));
 // Une mémoire abîmée ou ancienne ne doit jamais bloquer l'ouverture : on garde ce qui est valable, le reste repart à neuf
 const objet = (x) => (x && typeof x === "object" && !Array.isArray(x) ? x : {});
 const chaine = (x) => (typeof x === "string" || typeof x === "number" ? String(x) : "");
+const TROP_LOURD = "Article ouvert, mais trop lourd pour être gardé sur cet appareil. Ne fermez pas la page : vos notes resteront, pas le PDF.";
 const nombre = (x, a, b, d) => (Number.isFinite(x) ? borne(x, a, b) : d);
 const suite = (x, n) => Array.isArray(x) && x.length === n && x.every(Number.isFinite);
 function marqueSaine(m) {
@@ -70,7 +71,7 @@ function lire() {
   const t = objet(g.temps), f = objet(g.fiche), a = objet(g.aSauver), v = objet(g.retour), juste = Number.isInteger(g.etape) && g.etape >= 0 && g.etape <= FIN, etape = juste ? g.etape : 0;
   const total = duree(etape, { ...DEFAUT, ...g.r });
   return {
-    ...g, etape, reste: juste ? nombre(g.reste, g.chrono ? -Infinity : 0, total, total) : total, temps: Object.fromEntries(Object.keys(NEUF).map((k) => [k, nombre(t[k], 0, Infinity, 0)])),
+    ...g, etape, reste: juste ? nombre(g.reste, g.chrono ? -Infinity : 0, etape === FIN ? total : Math.max(total, 6 * 3600e3), total) : total, temps: Object.fromEntries(Object.keys(NEUF).map((k) => [k, nombre(t[k], 0, Infinity, 0)])),
     debut: nombre(g.debut, 0, Date.now(), null), titre: chaine(g.titre), article: chaine(g.article), marques: (Array.isArray(g.marques) ? g.marques : []).flatMap(marqueSaine), position: suite(g.position, 2) ? g.position : undefined,
     fiche: { ...VIDE, ...Object.fromEntries(Object.keys(VIDE).map((k) => [k, chaine(f[k])])), note: Math.round(nombre(f.note, 0, 5, 0)), type: TYPES.includes(f.type) ? f.type : VIDE.type, etat: ETATS.includes(f.etat) ? f.etat : "" },
     aSauver: { fiche: !!a.fiche, pdf: !!a.pdf }, retour: { n: nombre(v.n, 0, 1e6, 0), ...(Number.isFinite(v.seuil) && { seuil: v.seuil }), ...(v.fini && { fini: true }) },
@@ -97,7 +98,8 @@ function reducteur(s0, a) {
     case "ecarter": return { ...s, etape: FIN, reste: 0, fin: null, ecarte: true };
     case "aller": return { ...s, ecarte: s.ecarte && a.i === FIN, depuis: Date.now(), etape: a.i, reste: duree(a.i, a.r), fin: s.fin && a.i < FIN ? Date.now() + duree(a.i, a.r) : null };
     // Refaire l'étape : son temps repart à zéro, et le minuteur continue s'il tournait
-    case "refaire": { const reste = duree(s.etape, a.r), id = ETAPES[s.etape].id; return { ...s, reste, fin: s.fin ? Date.now() + reste : null, depuis: Date.now(), temps: { ...s.temps, [id]: 0 } }; }
+    case "refaire": { if (s.etape === FIN) return s; const reste = duree(s.etape, a.r), id = ETAPES[s.etape].id; return { ...s, reste, fin: s.fin ? Date.now() + reste : null, depuis: Date.now(), temps: { ...s.temps, [id]: 0 } }; }
+    case "absence": return s.fin ? { ...s, fin: s.fin + a.ms, depuis: s.depuis + a.ms } : s; // chrono : le temps passé loin de l'ordinateur n'est pas de la lecture
     case "plus": return s.etape === FIN ? s : { ...s, reste: s.reste + a.ms, fin: s.fin ? s.fin + a.ms : null };
     case "debut": { const reste = duree(0, a.r); return { ...s, etape: 0, reste, fin: s.fin ? Date.now() + reste : null, depuis: Date.now(), debut: Date.now(), temps: NEUF, ecarte: false }; }
     case "zero": return { ...s, temps: NEUF, debut: null, ecarte: false, chrono: false, etape: 0, reste: duree(0, a.r), fin: null };
@@ -511,6 +513,8 @@ function App() {
   const decor = e.id === "pause" ? DECORS[(r.decors || [0, 1])[s.etape === 1 ? 0 : 1] % DECORS.length] : null;
   const [fond, sombre] = decor ? [decor.fond, decor.sombre] : TEINTES[e.id];
 
+  const clavier = useRef(null), ecrivait = useRef(0), clocheVue = useRef(s.cloche), dernierTic = useRef(0);
+  if (clocheVue.current !== s.cloche) { clocheVue.current = s.cloche; if (/INPUT|TEXTAREA/.test(document.activeElement?.tagName) && document.activeElement.type !== "range") ecrivait.current = Date.now(); }
   const geste = useRef({ touche: 0, appui: false, dit: false });
   useEffect(() => {
     const g = geste.current, ecrire = () => { g.touche = Date.now(); }, bas = () => { g.appui = true; }, haut = () => { g.appui = false; };
@@ -534,6 +538,8 @@ function App() {
         return;
       }
       geste.current.dit = false;
+      const vide = Date.now() - dernierTic.current; if (dernierTic.current && vide > 30 * 60e3 && s0.fin && s0.chrono) { const h = Math.floor(vide / 3600e3), m = Math.round((vide % 3600e3) / 60e3); setQuestion({ titre: "Vous lisiez toujours ?", texte: `L'ordinateur ou cet onglet est resté en veille pendant ${h ? `${h} h ${String(m).padStart(2, "0")}` : `${m} min`}. Ce temps doit-il compter comme de la lecture ?`, oui: "Ne pas le compter", non: "Le compter", faire: () => agir({ t: "absence", ms: vide }) }); }
+      dernierTic.current = Date.now();
       agir({ t: "tic", r: rRef.current });
     };
     let w, id;
@@ -545,11 +551,14 @@ function App() {
   useEffect(() => { if (s.cloche) sonner(fini ? [523, 659, 784, 1047] : e.id === "pause" ? [784, 523] : [523, 784]); }, [s.cloche]);
   useEffect(() => { reglerNiveau(r.son ? r.volume / 100 : 0); }, [r.son, r.volume]);
   // Une seule fenêtre à la fois : celle qui perd la main devient muette et se verrouille
-  const cede = useRef(false), [ailleurs, setAilleurs] = useState(false);
+  const arret = useRef(null), cede = useRef(false), [ailleurs, setAilleurs] = useState(false);
   const essai = !ailleurs && ecoute && !actif;
   useEffect(() => { essaiRef.current = essai ? Date.now() + 120 : 0; }, [essai, r.sons, r.horloge]);
   useEffect(() => taireTic, [s.fin, r.sons, r.son, r.horloge, essai]);
-  useEffect(() => { if (fini) setEcoute(false); }, [fini]);
+  useEffect(() => { if (!fini) return; setEcoute(false); setAvis((x) => (x.startsWith("Minuteur lancé") ? "" : x)); }, [fini]);
+  // Une phase s'achève : la fenêtre « Arrêter » ne parle plus de la bonne étape, et sans enchaînement le son se tait avec le minuteur
+  useEffect(() => { arret.current?.close?.(); }, [s.etape]);
+  useEffect(() => { if (!s.cloche) return; if (!s.fin) setEcoute(false); if (Date.now() - ecrivait.current < 1000) setAvis("Votre note est enregistrée. Vous pourrez la compléter à l'étape suivante."); }, [s.cloche]);
   // Les ambiances jouent avec le minuteur, ou sans lui dès qu'un son est choisi
   useEffect(() => { jouerSons(audio, sortie, r.son && !ailleurs && (actif || ecoute) ? r.sons : [], (k) => setAvis(`« ${SONS[k].nom} » n'a pas pu se charger. Vérifiez la connexion.`)); }, [actif, ecoute, r.sons, r.son, ailleurs]);
   /* Sons longs : récitation ou fichier personnel */
@@ -605,7 +614,7 @@ function App() {
   }, [actif]);
 
   const dire = (m) => setAvis(m);
-  useEffect(() => { if (!avis) return; const t = setTimeout(() => setAvis(""), 6000); return () => clearTimeout(t); }, [avis]);
+  useEffect(() => { if (!avis) return; const t = setTimeout(() => setAvis(""), avis === TROP_LOURD ? 20000 : 6000); return () => clearTimeout(t); }, [avis]);
 
   const ouvrirPlein = async (bavard) => {
     if (bureau) return bureau.plein(true);
@@ -632,15 +641,15 @@ function App() {
   const oublierDemandes = () => { demande.current++; recherche.current++; setCharge(false); setCherche(false); };
   const recommencer = (garderFichier) => { setLien(""); setEcoute(false); oublierDemandes(); article.current = ""; fichier.current = ""; agir({ t: "zero", r }); setTitre(""); setFiche(VIDE); setNotes(false); setEnregistre(""); vider(); setPdf(null); setASauver({ fiche: false, pdf: false }); if (garderFichier !== true) oublierPdf().catch(() => {}); };
   /* Mes lectures : un article quitté est rangé, jamais effacé */
-  const [lectures, setLectures] = useState([]), listeLectures = useRef(null), arret = useRef(null), archiverRef = useRef(null);
+  const [lectures, setLectures] = useState([]), listeLectures = useRef(null), archiverRef = useRef(null);
   const relister = () => lister().then(setLectures).catch(() => {});
   useEffect(() => { relister(); }, []);
-  const aGarder = () => !exemple.current && (pdf || marques.length > 0 || titre.trim() || [...SECTIONS.map((q) => q.cle), "idee", "mots"].some((k) => fiche[k].trim()));
+  const aGarder = () => !exemple.current && (pdf || marques.length > 0 || titre.trim() || fiche.note > 0 || [...SECTIONS.map((q) => q.cle), "idee", "mots", "doi", "auteurs", "source", "annee"].some((k) => String(fiche[k] || "").trim()));
   const archiver = archiverRef.current = async () => {
     if (!aGarder()) return true;
     const id = fichier.current ||= `${Date.now()}-${MOI}`;
     try {
-      await ranger({ id, quand: Date.now(), titre: titre.trim() || pdf?.nom.replace(/\.pdf$/i, "") || "Sans titre", vraiTitre: titre, fiche, marques, etape: s.etape, reste: s.reste, temps: solder(s).temps, debut: s.debut, ecarte: s.ecarte, chrono: s.chrono, position: position.current, aSauver, article: article.current, pdf: !!pdf }, pdf && { nom: pdf.nom, octets: pdf.octets });
+      await ranger({ id, quand: Date.now(), titre: titre.trim() || pdf?.nom.replace(/\.pdf$/i, "") || "Sans titre", vraiTitre: titre, fiche, marques, etape: s.etape, reste: s.reste, temps: solder(s).temps, debut: s.debut, ecarte: s.ecarte, chrono: s.chrono, position: position.current, aSauver, article: article.current, pdf: !!pdf || !!lectures.find((l) => l.id === id)?.pdf }, pdf && { nom: pdf.nom, octets: pdf.octets });
       relister(); return true;
     } catch (x) { console.warn(x); return false; }
   };
@@ -657,15 +666,22 @@ function App() {
   };
   const rouvrir = (x) => {
     listeLectures.current?.close();
+    // Déjà ouverte : ce qui est à l'écran est plus récent que la copie rangée, on n'y touche pas
+    if (x.id === fichier.current && aGarder()) {
+      if (!pdf && x.pdf) return sortirPdf(x.id).catch(() => null).then((f) => { if (!f) return dire("Ajoutez de nouveau le PDF pour revoir l'article."); conserver(f); afficher(f, false); });
+      return dire("Cette lecture est déjà ouverte.");
+    }
     quitter(async () => {
       const f = x.pdf ? await sortirPdf(x.id).catch(() => null) : null;
       recommencer(!!f); fichier.current = x.id; article.current = x.article || "";
       agir({ t: "remettre", s: { cloche: 0, depuis: 0, etape: x.etape, reste: x.reste, temps: { ...NEUF, ...x.temps }, debut: x.debut, ecarte: x.ecarte, chrono: x.chrono } });
       setTitre(x.vraiTitre); setFiche({ ...VIDE, ...x.fiche }); poserMarques(x.marques.flatMap(marqueSaine)); position.current = x.position; setASauver(x.aSauver);
-      if (f) { garderPdf(f).catch(() => { fragile.current = true; }); afficher(f, false); }
+      if (f) { conserver(f); afficher(f, false); }
       dire(f || !x.pdf ? "Lecture retrouvée, là où vous l'aviez laissée." : "Notes retrouvées. Ajoutez de nouveau le PDF pour revoir l'article.");
     }, "");
   };
+  // Trop lourd pour être gardé : on efface aussi l'ancien, sinon il reviendrait sous les notes de celui-ci
+  const conserver = (x) => garderPdf(x).then(() => true, () => { fragile.current = true; return oublierPdf().catch(() => {}).then(() => false); });
   const afficher = (x, neuf, avant) => (chargement.current = ouvrirPdf(x, neuf, avant));
   // « avant » efface l'ancien article, seulement une fois le nouveau lu sans erreur
   const ouvrirPdf = async ({ nom, octets }, neuf, avant) => {
@@ -677,11 +693,12 @@ function App() {
       setPdf({ doc, nom, octets, moteur: m }); setGrand(false); setNotes(false);
       if (!neuf) return;
       navigator.storage?.persist?.().catch(() => {});
-      garderPdf({ nom, octets }).catch(() => { fragile.current = true; dire("Article ouvert, mais trop lourd pour être gardé en mémoire. Ne fermez pas la page."); });
+      const garde = conserver({ nom, octets });
       const ref = await m.reference(doc).catch(() => ({})); if (n !== demande.current) return;
       setTitre((t) => t.trim() || ref.titre || ""); setFiche((f) => ({ ...f, doi: f.doi || ref.doi || "", auteurs: f.auteurs || ref.auteurs || "" }));
       // Lire sans avoir lancé le minuteur laissait le temps de lecture à zéro et le son muet
       const t = sRef.current; if (!t.fin && [0, 2, 4].includes(t.etape)) { preparerSon(); agir({ t: "jouer" }); }
+      if (!(await garde)) return n === demande.current && dire(TROP_LOURD);
       dire(ref.doi ? "Minuteur lancé. DOI repéré : « Trouver la référence » complète la fiche." : "Minuteur lancé. Sélectionnez une phrase pour la marquer.");
     } catch (x) { if (n === demande.current) dire(/password/i.test(x?.name) ? "Ce PDF est protégé par un mot de passe. Retirez-le, puis réessayez." : x?.message === "moteur" ? "Le lecteur n'a pas pu se charger. Vérifiez la connexion, puis réessayez." : "Ce fichier n'a pas pu être lu. Est-ce bien un PDF ?"); }
     finally { if (n === demande.current) setCharge(false); }
@@ -741,7 +758,7 @@ function App() {
     }
   };
   const ouvrirRef = useRef(null); ouvrirRef.current = ouvrirFichier;
-  useEffect(() => { relirePdf().then((x) => x && afficher(x, false)).catch(() => {});
+  useEffect(() => { relirePdf().then((x) => { if (x && (!garde.article || garde.article === `${x.nom}|${x.octets.length}`)) return afficher(x, false); if (garde.article && garde.accueil && garde.guide) dire("Vos notes sont là. Ajoutez de nouveau le PDF pour revoir l'article."); }).catch(() => {});
     if (garde.accueil && garde.guide && (garde.marques.length || garde.titre)) dire(garde.etape === FIN && (garde.aSauver.fiche || garde.aSauver.pdf) ? "Votre lecture vous attend. Pensez à télécharger vos PDF." : "Lecture retrouvée. Le minuteur est en pause."); }, []);
   useEffect(() => {
     const porte = (e) => [...(e.dataTransfer?.types || [])].includes("Files"); let t;
@@ -874,7 +891,6 @@ function App() {
     return () => document.removeEventListener("fullscreenchange", f);
   }, []);
   // Écouteur unique : le réenregistrer à chaque rendu faisait perdre des appuis
-  const clavier = useRef(null);
   useEffect(() => { const f = (ev) => clavier.current(ev); addEventListener("keydown", f); return () => removeEventListener("keydown", f); }, []);
   useEffect(() => {
     clavier.current = (ev) => {
@@ -882,6 +898,8 @@ function App() {
       if (document.querySelector("dialog[open]") || (Date.now() - geste.current.touche < 1500 && !/INPUT|TEXTAREA|SELECT/.test(ev.target.tagName))) return; // une phrase en cours ne doit pas devenir des raccourcis
       if (ev.key === "Escape" && conseils) return setConseils(false);
       if (cede.current) return;
+      // On écrivait quand la phase s'est terminée : la suite de la phrase ne doit pas devenir des raccourcis
+      if (Date.now() - ecrivait.current < 8000 && /BODY|HTML/.test(ev.target.tagName) && ev.key !== "Escape") { ecrivait.current = Date.now(); return ev.preventDefault(); }
       if (ev.key === "Escape" && sonsOuvert) return setSonsOuvert(false);
       if (ev.key === "Escape" && notes && !fini) { document.activeElement?.blur(); return setNotes(false); }
       if (ev.ctrlKey || ev.metaKey || ev.altKey || /INPUT|BUTTON|TEXTAREA|SELECT|SUMMARY/.test(ev.target.tagName) && (ev.target.tagName !== "BUTTON" || ev.key === " ")) return;
@@ -1022,7 +1040,7 @@ function App() {
           const q = s.ecarte && i > 0 ? 0 : s.etape > i ? 1 : s.etape === i ? avance : 0;
           return (
             <button key={i} className={`seg s-${x.id}`} style={{ flexGrow: r[x.id] }} aria-current={i === s.etape ? "step" : undefined}
-              aria-label={`${x.nom}, ${r[x.id]} minutes`} onClick={() => agir({ t: "aller", i, r })}>
+              aria-label={`${x.nom}, ${r[x.id]} minutes`} onClick={() => i === s.etape ? dire("Vous êtes déjà à cette étape. « Arrêter » permet de la refaire.") : agir({ t: "aller", i, r })}>
               <span className="barre"><span style={{ transform: `scaleX(${q})` }} /></span>
               {lecture && !fini && i === s.etape && <svg className="petit-feutre" style={{ left: `${q * 100}%` }} viewBox="0 0 30 80" aria-hidden="true"><path d="M9 79 L20 74 L22 58 H8Z" fill={{ p1: "#E5B800", p2: "#3FBF8A", p3: "#E0246A" }[x.id]} /><path d="M7 58 H23 L28 42 H2Z" fill="#1A1F2B" /><rect x="2" width="26" height="42" rx="4" fill={{ p1: "#FFD93B", p2: "#8CEBC0", p3: "#FF9CC0" }[x.id]} /></svg>}
               <span className="nom">{x.id === "pause" ? null : <>{x.nom} </>}<em>{r[x.id]}<small> min</small></em></span>
@@ -1096,7 +1114,7 @@ function App() {
       {avisOuvert && <Avis dire={dire} fermer={(suite) => { setAvisOuvert(false); setRetour((x) => (suite === "fini" ? { ...x, fini: true } : { ...x, seuil: (x.n || 0) + 5 })); }} />}
 
       <dialog ref={confirmer} className="confirme" onClose={() => setQuestion(null)}>{question && <div className="boite"><h2>{question.titre}</h2><p>{question.texte}</p>
-        <div className="ecoutes"><button className="ecouter" onClick={() => confirmer.current.close()}>{question.faire ? "Annuler" : "Fermer"}</button>{question.autre && <button className="ecouter" onClick={() => { confirmer.current.close(); setTimeout(question.autre.faire, 60); }}>{question.autre.nom}</button>}{question.lien && <a className="ecouter" href={question.lien} target="_blank" rel="noopener noreferrer">Ouvrir sa page</a>}{question.ajouter ? <button className="principal" onClick={() => { confirmer.current.close(); choixPdf.current.click(); }}>Ajouter le PDF</button> : question.faire && <button className="principal" onClick={() => { confirmer.current.close(); question.faire(); }}>{question.oui}</button>}</div></div>}</dialog>
+        <div className="ecoutes"><button className="ecouter" onClick={() => confirmer.current.close()}>{question.non || (question.faire ? "Annuler" : "Fermer")}</button>{question.autre && <button className="ecouter" onClick={() => { confirmer.current.close(); setTimeout(question.autre.faire, 60); }}>{question.autre.nom}</button>}{question.lien && <a className="ecouter" href={question.lien} target="_blank" rel="noopener noreferrer">Ouvrir sa page</a>}{question.ajouter ? <button className="principal" onClick={() => { confirmer.current.close(); choixPdf.current.click(); }}>Ajouter le PDF</button> : question.faire && <button className="principal" onClick={() => { confirmer.current.close(); question.faire(); }}>{question.oui}</button>}</div></div>}</dialog>
 
       {mini && createPortal(
         <div className={`mini ${e.id}`} style={{ background: sombre }}>

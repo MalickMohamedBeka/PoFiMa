@@ -12,7 +12,7 @@ let el = null, source = "", minuterie = 0, voulu = false, erreur = () => {}, der
 // Ce qui joue vraiment, et non ce qui a été demandé : affiché dans le panneau des sons
 const dire = (etat) => { const x = { etat, t: Math.floor(el?.currentTime || 0), d: Math.floor(Number.isFinite(el?.duration) ? el.duration : 0) }, cle = JSON.stringify(x); if (cle !== dernier) { dernier = cle; suivis.forEach((f) => f(x)); } };
 export const suivreFlux = (f) => { suivis.add(f); if (dernier) f(JSON.parse(dernier)); return () => suivis.delete(f); };
-const fondre = (but, fin) => { clearInterval(minuterie); minuterie = setInterval(() => { const d = but - el.volume; if (Math.abs(d) < 0.04) { el.volume = but; clearInterval(minuterie); fin?.(); } else el.volume += d * 0.25; }, 40); };
+const fondre = (but, fin) => { clearInterval(minuterie); minuterie = setInterval(() => { const d = but - el.volume; const v = el.volume; if (Math.abs(d) >= 0.04) el.volume = v + d * 0.25; if (Math.abs(d) < 0.04 || el.volume === v) { el.volume = but; clearInterval(minuterie); fin?.(); } }, 40); }; // iPhone : le volume ne se règle pas, on coupe tout de suite
 const taire = () => { if (!el) return; if (source) places[source] = el.currentTime; el.pause(); };
 const lancer = () => el.play().catch((x) => {
   if (x.name !== "NotAllowedError") return; // le navigateur attend un geste : on repart au prochain clic
@@ -25,7 +25,7 @@ let essais = 0, reprise = 0, vu = 0, bloque = 0;
 const recharger = (place) => { const src = source; places[src] = place; el.src = src; caler(src); lancer(); };
 const caler = (src) => { const t = places[src]; if (t) el.addEventListener("loadedmetadata", () => { if (source === src && t < el.duration - 1) el.currentTime = t; }, { once: true }); };
 const secourir = (place) => {
-  if (!voulu || reprise) return; dire(essais ? "coupe" : "charge"); if (essais === 1) erreur();
+  if (!voulu || reprise) return; places[source] = place; dire(essais ? "coupe" : "charge"); if (essais === 1) erreur();
   reprise = setTimeout(() => { reprise = 0; if (voulu) recharger(place); }, Math.min(30000, 600 * 2 ** essais++));
 };
 const boucler = () => { if (!voulu) return; places[source] = 0; if (!el.seekable.length || !el.seekable.end(0)) return recharger(0); el.currentTime = 0; lancer(); setTimeout(() => { if (voulu && !reprise && (el.ended || (el.paused && !el.currentTime))) recharger(0); }, 2500); };
@@ -48,12 +48,13 @@ const veiller = () => { // le son devrait avancer : bloqué plus de 10 secondes,
 };
 export function jouerFlux(src, volume, surErreur, net) {
   erreur = surErreur || erreur; voulu = !!src;
-  if (!src) { finirReserve(); clearTimeout(reprise); reprise = 0; dire(""); if (el && !el.paused) document.hidden || net ? (clearInterval(minuterie), taire()) : fondre(0, taire); return; } // onglet caché : les minuteries y sont ralenties, on coupe net
+  if (!src) { finirReserve(); clearTimeout(reprise); reprise = essais = bloque = 0; dire(""); if (el && !el.paused) document.hidden || net ? (clearInterval(minuterie), taire()) : fondre(0, taire); return; } // onglet caché : les minuteries y sont ralenties, on coupe net
   if (!el) {
     el = new Audio(); el.preload = "auto"; el.addEventListener("waiting", patienter); el.addEventListener("ended", boucler); el.addEventListener("timeupdate", () => { if (voulu && !el.paused && el.currentTime) dire("joue"); });
     el.addEventListener("error", () => { if (el.getAttribute("src")) secourir(el.ended || el.duration - el.currentTime < 3 ? 0 : el.currentTime); }); setInterval(veiller, 2000);
+    addEventListener("online", () => { if (!voulu || !reprise) return; clearTimeout(reprise); reprise = essais = 0; recharger(places[source] || 0); }); // connexion revenue : sans attendre le prochain essai
   }
   if (source !== src) { taire(); clearInterval(minuterie); finirReserve(); clearTimeout(reprise); reprise = essais = bloque = 0; source = src; el.src = src; el.volume = 0; dire("charge"); caler(src); }
-  if (el.paused && !reprise && !reserve) lancer();
+  if (el.paused && !reprise && !reserve) el.error ? recharger(places[src] || 0) : lancer(); // après une panne, l'élément garde son erreur : il faut redemander le fichier
   fondre(volume);
 }

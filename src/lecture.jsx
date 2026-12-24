@@ -12,10 +12,18 @@ export const oublierPdf = () => magasin("readwrite", (s) => s.delete("courant"))
 export const garderSon = (x) => magasin("readwrite", (s) => (x ? s.put(x, "son") : s.delete("son")));
 export const relireSon = () => magasin("readonly", (s) => s.get("son"));
 // Mes lectures : les notes d'un côté, le PDF de l'autre, pour lister sans rien charger de lourd
-const GARDEES = 40;
 export const lister = async () => ((await magasin("readonly", (s) => s.getAll(), ["lectures"])) || []).sort((a, b) => b.quand - a.quand);
 export const jeter = (id) => magasin("readwrite", (l, p) => { l.delete(id); p.delete(`l:${id}`); }, ["lectures", "pdf"]);
-export const ranger = async (x, pdf) => { await magasin("readwrite", (l, p) => { l.put(x, x.id); if (pdf) p.put(pdf, `l:${x.id}`); }, ["lectures", "pdf"]); for (const v of (await lister()).filter((q) => !q.aSauver?.fiche && !q.aSauver?.pdf).slice(GARDEES)) await jeter(v.id); }; // seules de vieilles lectures déjà téléchargées laissent la place
+const poserLecture = (x, pdf) => magasin("readwrite", (l, p) => { l.put(x, x.id); if (pdf) p.put(pdf, `l:${x.id}`); }, ["lectures", "pdf"]);
+// Aucune lecture n'est effacée d'office. Si l'appareil est plein, les plus vieilles déjà téléchargées rendent leur PDF, jamais leurs notes
+export const ranger = async (x, pdf) => {
+  try { return await poserLecture(x, pdf); } catch (e) {
+    const vieilles = (await lister()).filter((v) => v.pdf && v.id !== x.id && !v.aSauver?.fiche && !v.aSauver?.pdf && (v.marques.length || Object.values(v.fiche || {}).some((q) => typeof q === "string" && q.trim()))).slice(-10);
+    if (!vieilles.length) throw e;
+    for (const v of vieilles) await magasin("readwrite", (l, p) => { p.delete(`l:${v.id}`); l.put({ ...v, pdf: false }, v.id); }, ["lectures", "pdf"]);
+    return poserLecture(x, pdf);
+  }
+};
 export const sortirPdf = (id) => magasin("readonly", (s) => s.get(`l:${id}`));
 
 let moteur;

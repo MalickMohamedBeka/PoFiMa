@@ -151,7 +151,7 @@ void main(){
 const TEXTES = { souffle: MER, loin: DUNES, cafe: CAFE };
 
 // Lance une scène ; rend une fonction d'arrêt, ou null si la carte graphique ne suit pas
-export function lancer(toile, id, avance, pret) {
+export function lancer(toile, id, avance, pret, perdu) {
   const g = toile.getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: "low-power" }); if (!g) return null;
   const pro = g.createProgram();
   for (const [t, s] of [[g.VERTEX_SHADER, "#version 300 es\nvoid main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0,1);}"], [g.FRAGMENT_SHADER, TEXTES[id]]]) { const o = g.createShader(t); g.shaderSource(o, s); g.compileShader(o); g.attachShader(pro, o); }
@@ -185,5 +185,6 @@ export function lancer(toile, id, avance, pret) {
     g.drawArrays(g.TRIANGLES, 0, 3); if (!vu) { vu = true; pret(); }
   };
   const arreter = () => { mort = true; cancelAnimationFrame(boucle); g.getExtension("WEBGL_lose_context")?.loseContext(); };
+  toile.addEventListener("webglcontextlost", () => { if (mort) return; mort = true; cancelAnimationFrame(boucle); perdu?.(); }); // carte graphique perdue : retour au décor dessiné
   boucle = requestAnimationFrame(dessiner); return arreter;
 }

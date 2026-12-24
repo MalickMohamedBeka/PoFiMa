@@ -82,7 +82,7 @@ export default function Decor({ id, avance }) {
   const toile = useRef(null), ou = useRef(avance), [reel, setReel] = useState(false); ou.current = avance;
   useEffect(() => {
     if (matchMedia("(prefers-reduced-motion:reduce)").matches) return;
-    let stop; try { stop = lancer(toile.current, id, () => ou.current, () => setReel(true)); } catch (e) { console.warn(e); }
+    let stop; try { stop = lancer(toile.current, id, () => ou.current, () => setReel(true), () => setReel(false)); } catch (e) { console.warn(e); }
     return () => stop?.();
   }, []);
   return <div className={`horizon decor-${id} ${reel ? "reel" : ""}`} aria-hidden="true">

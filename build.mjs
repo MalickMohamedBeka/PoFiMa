@@ -26,12 +26,14 @@ const police = (src) => `@font-face{font-family:"Archivo";src:url(${src}) format
 
 fs.rmSync("dist", { recursive: true, force: true });
 fs.cpSync("public", "dist", { recursive: true });
-fs.writeFileSync("dist/app.js", js);
+// Le style voyage dans le code : après une mise à jour, l'un ne peut plus être neuf et l'autre ancien
+const archivo = police("archivo.woff2");
+fs.writeFileSync("dist/app.js", `document.head.append(Object.assign(document.createElement("style"),{textContent:${JSON.stringify(archivo + css)}}));\n${js}`);
 fs.writeFileSync("dist/lecteur.js", moteur.text);
 fs.writeFileSync("windows/app/lecteur.js", moteur.text);
 fs.copyFileSync("src/trouver-article.mjs", "windows/app/trouver-article.mjs");
 fs.cpSync("public/sons", "windows/app/sons", { recursive: true });
-fs.writeFileSync("dist/style.css", police("archivo.woff2") + css);
+fs.writeFileSync("dist/style.css", archivo + css); // encore demandé par les pages ouvertes avant la mise à jour
 const version = createHash("sha1").update(js + moteur.text + css + fs.readFileSync("dist/index.html")).digest("hex").slice(0, 10);
 fs.writeFileSync("dist/sw.js", fs.readFileSync("public/sw.js", "utf8").replace("VERSION_MOTEUR", versionMoteur).replace("VERSION", version));
 
