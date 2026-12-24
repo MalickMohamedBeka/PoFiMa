@@ -13,6 +13,7 @@ import Conseils from "./conseils.jsx";
 import Decor, { DECORS } from "./pauses.jsx";
 import { CREDITS, SONS, jouerSons, ticSons } from "./ambiances.js";
 import { RECITATEURS, SOURATES, SOUVENT, jouerFlux, recitation, suivreFlux } from "./flux.js";
+import { lireTraces, noterTrace, retirerTrace, viderTraces } from "./historique.js";
 import Lectures from "./lectures.jsx";
 
 /* ---------- Contenu ---------- */
@@ -675,7 +676,12 @@ function App() {
   /* Mes lectures : un article quitté est rangé, jamais effacé */
   const [lectures, setLectures] = useState([]), listeLectures = useRef(null), archiverRef = useRef(null);
   const relister = () => lister().then(setLectures).catch(() => {});
-  useEffect(() => { relister(); }, []);
+  // Historique des articles téléchargés : dans ce navigateur seulement
+  const [traces, setTraces] = useState([]), [volet, setVolet] = useState("lectures");
+  const relireTraces = () => lireTraces().then(setTraces).catch(() => {});
+  const voirLectures = (v) => { setVolet(v); relister(); relireTraces(); listeLectures.current.showModal(); };
+  useEffect(() => { relister(); relireTraces(); }, []);
+  const tracer = () => (exemple.current ? null : { lecture: fichier.current ||= `${Date.now()}-${MOI}`, article: article.current, titre: titre.trim() || pdf?.nom.replace(/\.pdf$/i, "") || "Sans titre", auteurs: fiche.auteurs.trim(), annee: fiche.annee, source: fiche.source.trim(), doi: fiche.doi.trim(), etat, note: fiche.note, marques: marques.length, temps: PHASES.reduce((n, p) => n + (solder(s).temps[p.id] || 0), 0) });
   const aGarder = () => !exemple.current && (pdf || marques.length > 0 || titre.trim() || fiche.note > 0 || [...SECTIONS.map((q) => q.cle), "idee", "mots", "doi", "auteurs", "source", "annee"].some((k) => String(fiche[k] || "").trim()));
   const archiver = archiverRef.current = async () => {
     if (!aGarder()) return true;
@@ -834,9 +840,9 @@ function App() {
     { cible: ".bouton-conseils", titre: "Une ampoule pour bien lire", texte: "Que regarder dans cette phase, dans quel ordre, et comment savoir que c'est réussi.", avant: montrerExemple },
     ...(innerWidth <= 640 ? [] : [{ cible: "[aria-label='Mode chrono (R)']", titre: "Le mode chrono", texte: "Le temps monte au lieu de descendre, sans limite. Pratique pour savoir combien une phase vous prend vraiment.", avant: montrerExemple }]),
     { cible: ".bouton-sons", titre: "Des sons pour se concentrer", texte: "Pluie, oiseaux, vagues, Coran, tic-tac, ou votre propre fichier audio. Écoutez, puis gardez celui qui vous aide.", avant: montrerExemple },
-    { cible: "nav [aria-label='Réglages']", titre: "Vos réglages", texte: "Durées, plein écran, et votre nom pour les fiches. Vous pourrez aussi y relancer cette visite.", avant: montrerExemple },
+    { cible: "nav [aria-label='Réglages']", titre: "Vos réglages", texte: "Durées, plein écran, votre nom pour les fiches, et l'historique de vos lectures. Vous pourrez aussi y relancer cette visite.", avant: montrerExemple },
     { cible: "footer", titre: "Survoler, lire, critiquer", texte: "Votre parcours, avec une pause entre chaque phase. Cliquez sur une étape pour y aller directement.", avant: montrerExemple },
-    { cible: ".s-pdf", titre: "Repartez avec deux PDF", texte: "Ici, à tout moment : la fiche de lecture et l'article annoté. À vous de jouer !", avant: montrerExemple },
+    { cible: ".s-pdf", titre: "Repartez avec deux PDF", texte: "Ici, à tout moment : la fiche de lecture et l'article annoté. Chaque article téléchargé laisse une trace dans votre historique, gardé dans ce navigateur seulement. À vous de jouer !", avant: montrerExemple },
   ];
   const finGuide = () => {
     setGuide(false); setGuideVu(true); getSelection().removeAllRanges(); guideRef.current = false;
@@ -875,7 +881,7 @@ function App() {
   };
   useEffect(() => { if (ENCADRE) window.claude?.use?.("downloads").then((x) => { depot.current = x; }).catch(() => {}); }, []);
   const manque = [["note-titre", "titre", titre], ["note-auteurs", "auteurs", fiche.auteurs], ["note-source", "revue", fiche.source], ["note-annee", "année", fiche.annee]].filter((x) => !x[2].trim());
-  const livrer = async (nom, octets, quoi) => {
+  const livrer = async (nom, octets, quoi, trace) => {
     try {
       if (bureau) { dire(`Enregistré : ${await bureau.enregistrer(nom, octets)}`); setEnregistre(nom); }
       else {
@@ -891,21 +897,22 @@ function App() {
         }
         dire("PDF téléchargé.");
       }
+      if (trace) noterTrace(trace, quoi).then(relireTraces, () => dire("PDF téléchargé. Ce navigateur empêche de garder l'historique."));
       setASauver((a) => ({ ...a, [quoi]: false })); setPris((x) => (quoi === "fiche" ? { ...x, fiche, m1: marques } : { ...x, pdf: true, m2: marques }));
       const n = { ...retour, n: (retour.n || 0) + 1 }; setRetour(n);
       if (!n.fini && n.n >= (n.seuil || 3)) setTimeout(() => { if (!document.querySelector("dialog[open], .guide, .accueil")) setAvisOuvert(true); }, 1200);
     } catch (x) { if (x?.name === "AbortError" || x?.code === "declined") return; dire("Le PDF n'a pas été enregistré. Réessayez."); }
   };
   const enregistrer = async () => {
-    const images = {};
+    const images = {}, trace = tracer();
     if (pdf) for (const m of marques) if (!m.texte && m.rects.length) images[m.id] = await pdf.moteur.decouper(pdf.doc, m.rects[0]).catch(() => null);
-    return livrer(nommer("Fiche de lecture", titre), creerPdf({ images, titre, fiche, etat, temps: s.temps, debut: s.debut, lecteur: r.lecteur, prevu: r, phases: PHASES, sections: SECTIONS, marques: ordonner(marques), marqueurs: MARQUEURS }), "fiche");
+    return livrer(nommer("Fiche de lecture", titre), creerPdf({ images, titre, fiche, etat, temps: s.temps, debut: s.debut, lecteur: r.lecteur, prevu: r, phases: PHASES, sections: SECTIONS, marques: ordonner(marques), marqueurs: MARQUEURS }), "fiche", trace);
   };
   const enregistrerAnnote = async () => {
-    setCharge(true); let octets;
+    setCharge(true); const trace = tracer(); let octets;
     try { octets = await pdf.moteur.annoter(pdf.octets, ordonner(marques), { titre, sections: SECTIONS, lien: SITE, annexe: (x) => creerNotes({ marques: ordonner(marques), sections: SECTIONS, ...x }) }); }
     catch (x) { console.warn(x); setCharge(false); return dire("Ce PDF est verrouillé contre les modifications. La fiche, elle, reste disponible."); }
-    setCharge(false); await livrer(nommer("Article annoté", titre || pdf.nom.replace(/\.pdf$/i, "")), octets, "pdf");
+    setCharge(false); await livrer(nommer("Article annoté", titre || pdf.nom.replace(/\.pdf$/i, "")), octets, "pdf", trace);
   };
   const ouvrirMini = async () => {
     if (mini) return mini.close();
@@ -1047,7 +1054,7 @@ function App() {
             {!fini && <button className="second bouton-noter" aria-expanded={notes} onClick={() => setNotes(!notes)}>{notes ? "Fermer la fiche" : "Noter"}</button>}
             {!fini && !(chrono && actif) && <button className="second" title="T" onClick={terminer}>{passer}</button>}
             {!fini && (pdf || avance > 0 || s.etape > 0) && <button className="second" onClick={() => arret.current.showModal()}>Arrêter</button>}
-            {!pdf && s.etape === 0 && !actif && !notes && lectures.length > 0 && <button className="second mes-lectures" onClick={() => listeLectures.current.showModal()}>Mes lectures</button>}
+            {!pdf && s.etape === 0 && !actif && !notes && lectures.length + traces.length > 0 && <button className="second mes-lectures" onClick={() => voirLectures(lectures.length ? "lectures" : "historique")}>Mes lectures</button>}
             </>}
             {fini && <>
               <div className={`emporter-liste ${pdf ? "" : "seule"}`}>
@@ -1108,7 +1115,8 @@ function App() {
           <label className="reglage"><span>Votre nom sur le PDF</span><input className="nom-pdf" value={r.lecteur} maxLength={60} onChange={(x) => regler("lecteur")(x.target.value)} /></label>
           <p className="touches">Espace : démarrer ou suspendre. T : étape suivante. N : noter. R : chrono. F : plein écran. Flèches : changer d'étape, ou de page dans l'article. Sur une sélection : H surligner, E passage clé, G garde-fou.</p>
           <div className="pile">{!fini && (pdf || avance > 0 || s.etape > 0) && <button className="ecouter arret-pc" onClick={() => { dialogue.current.close(); arret.current.showModal(); }}>Arrêter ou recommencer</button>}
-          {lectures.length > 0 && <button className="ecouter" onClick={() => { dialogue.current.close(); listeLectures.current.showModal(); }}>Mes lectures ({lectures.length})</button>}
+          {lectures.length > 0 && <button className="ecouter" onClick={() => { dialogue.current.close(); voirLectures("lectures"); }}>Mes lectures ({lectures.length})</button>}
+          <button className="ecouter" onClick={() => { dialogue.current.close(); voirLectures("historique"); }}>Historique{traces.length > 0 && ` (${traces.length})`}</button>
           {pdf && <button className="ecouter" onClick={() => { dialogue.current.close(); choixArticle.current.showModal(); }}>Ouvrir un autre article</button>}
           <button className="ecouter" onClick={() => { dialogue.current.close(); setAvisOuvert(true); }}>Donner mon avis</button>
           <button className="principal" onClick={() => dialogue.current.close()}>Fermer</button></div>
@@ -1143,7 +1151,8 @@ function App() {
           <button onClick={() => { arret.current.close(); setGrand(false); agir({ t: "debut", r }); dire("On repart du survol. Vos marques et vos notes sont là."); }}><b>Recommencer l'article</b><small>Retour au survol, temps remis à zéro. Marques et notes restent.</small></button>
           <button onClick={() => { arret.current.close(); quitter(recommencer); }}><b>Quitter cet article</b><small>Il est rangé dans « Mes lectures ». Vous pourrez le reprendre.</small></button>
         </div><div className="ecoutes"><button className="ecouter" onClick={() => arret.current.close()}>Continuer la lecture</button></div></div></dialog>
-      <Lectures boite={listeLectures} liste={lectures} etapes={[...ETAPES.map((x) => x.nom), "Terminé"]} ouvrir={rouvrir} jeter={(x) => jeter(x.id).then(() => { if (x.id === fichier.current) fichier.current = ""; relister(); }).catch(() => dire("Cette lecture n'a pas pu être supprimée."))} />
+      <Lectures boite={listeLectures} liste={lectures} {...{ volet, setVolet, traces }} ouverte={aGarder() ? fichier.current : ""}
+        retirer={(x) => retirerTrace(x.id).then(relireTraces, () => dire("Cette ligne n'a pas pu être retirée."))} vider={() => viderTraces().then(relireTraces, () => dire("L'historique n'a pas pu être effacé."))} etapes={[...ETAPES.map((x) => x.nom), "Terminé"]} ouvrir={rouvrir} jeter={(x) => jeter(x.id).then(() => { if (x.id === fichier.current) fichier.current = ""; relister(); }).catch(() => dire("Cette lecture n'a pas pu être supprimée."))} />
       {guide && <Guide etapes={visite} fermer={finGuide} />}
 
       <dialog ref={choixArticle} className="confirme" onClick={(x) => x.target === choixArticle.current && choixArticle.current.close()}><div className="boite"><h2>Ouvrir un article</h2>

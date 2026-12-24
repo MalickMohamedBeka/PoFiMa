@@ -9,7 +9,7 @@ Le temps peut se masquer d'un clic, pour lire sans pression : le minuteur contin
 - Conseils de lecture pour chaque phase, pauses illustrées, sons de concentration
 - Deux PDF à la fin : la fiche de lecture et l'article annoté
 
-**Site : https://pofima.pages.dev** (version 2.12)
+**Site : https://pofima.pages.dev** (version 2.13)
 
 © 2026 Malick MOHAMED BEKA. Tous droits réservés.
 
@@ -49,7 +49,7 @@ Le programme arrive dans `windows/sortie/PoFiMa`. Avec [NSIS](https://nsis.sourc
 | `functions/api/article.js`, `src/trouver-article.mjs` | Recherche du PDF en accès libre |
 | `src/pauses.jsx`, `src/scenes.js` | Pauses : scènes réalistes calculées par la carte graphique, dessins en secours |
 | `src/ambiances.js`, `src/flux.js` | Ambiances, récitations, son personnel |
-| `src/lectures.jsx` | « Mes lectures » : articles rangés sur l'appareil |
+| `src/lectures.jsx`, `src/historique.js` | « Mes lectures » : articles rangés sur l'appareil. « Historique » : une ligne par article téléchargé, dans le navigateur seulement |
 | `src/conseils.jsx`, `src/guide.jsx` | Conseils de lecture, visite guidée |
 | `src/fiche-pdf.js` | Mise en page de la fiche |
 | `src/avis.jsx` | Donner son avis |
