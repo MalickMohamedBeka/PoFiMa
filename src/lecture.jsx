@@ -305,7 +305,7 @@ export default function Lecture({ doc, moteurPdf, marques, setMarques, phase, se
       {cadre && (() => { const h = zone.current.parentElement.getBoundingClientRect(); return <div className="cadre" style={{ left: Math.min(cadre.x, cadre.x2) + cadre.b.left - h.left, top: Math.min(cadre.y, cadre.y2) + cadre.b.top - h.top, width: Math.abs(cadre.x2 - cadre.x), height: Math.abs(cadre.y2 - cadre.y) }} />; })()}
 
       {menu && <div className={`menu ${menu.bas ? "en-bas" : ""}`} data-haut={menu.haut ?? 0} style={menu.bas ? undefined : { left: menu.x, top: menu.y }} role="toolbar" aria-label="Marquer ce passage" ref={placer} onPointerDown={(e) => e.preventDefault()}>
-        <div className="vers"><span>Vers la fiche</span>{proches.map((x) => <button key={x.cle} style={{ background: TEINTES_SECTION[x.cle].fond, borderBottom: `3px solid ${TEINTES_SECTION[x.cle].trait}` }} onClick={() => creer({ section: x.cle, phase: x.phase })}>{x.court}</button>)}</div>
+        <div className="vers"><span>Vers la fiche</span>{proches.map((x) => <button key={x.cle} style={{ background: TEINTES_SECTION[x.cle].fond }} onClick={() => creer({ section: x.cle, phase: x.phase })}>{x.court}</button>)}</div>
         <div className="palette"><span>Surligner</span>{Object.entries(COULEURS).map(([c, n]) => <button key={c} aria-label={`Surligner en ${n.toLowerCase()}`} title={`${n}${c === FEUTRES[phase] ? " (H)" : ""}`} className={c === FEUTRES[phase] ? "defaut" : ""} onClick={() => creer({ couleur: c })}><i style={{ background: c }} /></button>)}</div>
         <div className="rangee">
           <span className="simple">Marquer</span>

@@ -559,3 +559,9 @@ a.principal,a.ecouter{display:grid;place-items:center;text-decoration:none;text-
 .app{--panneau:clamp(320px,26.5vw,400px)}main.atelier:not(.seul){grid-template-columns:minmax(0,1fr) var(--panneau)}.lecteur .defile{scrollbar-gutter:stable both-edges}
 @media (min-width:901px){.app.lecture header{padding-right:12px}.app.lecture:has(main.atelier:not(.seul)) nav .ico{width:42px}.app.lecture:has(main.atelier:not(.seul)) .avis{left:calc((100% - var(--panneau))/2);max-width:calc(100% - var(--panneau) - 28px)}}
 @media (max-width:900px){main.atelier:not(.seul){grid-template-columns:minmax(0,1fr)}}
+/* Choix de la section : cases égales, aplats sans bordure, texte centré */
+.menu:not(.en-bas){padding:14px 12px 10px}.menu:not(.en-bas) .vers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:0;margin:0 0 14px;border:0}
+.menu:not(.en-bas) .vers span{grid-column:1/-1;text-align:center;margin-bottom:4px}.menu:not(.en-bas) .vers button:last-child{grid-column:1/-1}
+.menu .vers button{border-radius:10px;font-weight:600;text-align:center;transition:filter .15s,transform .15s}.menu:not(.en-bas) .vers button{min-height:42px;padding:0 4px}
+.menu .vers button:hover{filter:brightness(.94) saturate(1.25)}.menu .vers button:active{transform:scale(.97)}.menu.en-bas .vers{border:0;margin-bottom:2px}
+.menu{user-select:none;-webkit-user-select:none}
