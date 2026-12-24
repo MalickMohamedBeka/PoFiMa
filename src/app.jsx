@@ -426,7 +426,7 @@ function nommer(genre, titre) {
   return `${genre} PoFiMa - ${t.replace(/[. ]+$/, "") || "Sans titre"}.pdf`;
 }
 const bureau = window.bureau; // présent seulement dans le programme Windows
-const SITE = "https://pofima.pages.dev";
+const SITE = "https://pofima.pages.dev", VERSION = "VERSION_SITE", DATE_VERSION = +"DATE_SITE";
 const DERNIER = "pofima-dernier-lien", dernierLien = () => { try { return localStorage.getItem(DERNIER) || ""; } catch { return ""; } }, retenirLien = (t) => { try { localStorage.setItem(DERNIER, t.slice(0, 500)); } catch {} };
 const LIEN = /^https?:\/\/|10\.\d{4,9}\/|arxiv|^[\w-]+(\.[\w-]+)+\//i;
 const ENCADRE = window.self !== window.top; // aperçu intégré : les téléchargements y sont bloqués
@@ -644,6 +644,22 @@ function App() {
     if (r.plein && !plein && !mini) ouvrirPlein(true);
     agir({ t: "jouer" });
   };
+  // Le site a-t-il été mis à jour depuis l'ouverture de la page ? On regarde au retour sur l'onglet et toutes les vingt minutes
+  const [neuve, setNeuve] = useState(""), remise = useRef("");
+  useEffect(() => {
+    if (bureau || ENCADRE) return; let dernier = 0;
+    const voir = async () => {
+      if (document.hidden || Date.now() - dernier < 60e3) return; dernier = Date.now();
+      try {
+        const x = await (await fetch("version.json", { cache: "no-store" })).json(); let deja = {}; try { deja = JSON.parse(sessionStorage.getItem("pofima-maj")) || {}; } catch {}
+        // Juste après un rechargement, un serveur peut encore donner l'ancienne page : on ne redemande pas aussitôt
+        if (x.v && x.v !== VERSION && x.quand >= DATE_VERSION && x.v !== remise.current && !(deja.v === x.v && Date.now() - deja.t < 5 * 60e3)) setNeuve(x.v);
+      } catch {} // hors ligne : rien à dire
+    };
+    const t = setInterval(voir, 20 * 60e3), d = setTimeout(voir, 4000); document.addEventListener("visibilitychange", voir); addEventListener("focus", voir);
+    return () => { clearInterval(t); clearTimeout(d); document.removeEventListener("visibilitychange", voir); removeEventListener("focus", voir); };
+  }, []);
+  const mettreAJour = () => { try { sessionStorage.setItem("pofima-maj", JSON.stringify({ v: neuve, t: Date.now() })); } catch {} sauver.current(); location.reload(); };
   const basculerTemps = () => { regler("tempsCache")(!r.tempsCache); dire(r.tempsCache ? "" : "Temps masqué, le minuteur continue. Cliquez au même endroit pour le revoir."); };
   const basculer = () => {
     if (fini) return;
@@ -1075,6 +1091,7 @@ function App() {
 
       {ailleurs && <div className="ailleurs" role="alertdialog" aria-label="PoFiMa est ouvert ailleurs"><div className="boite"><h2>PoFiMa est ouvert dans une autre fenêtre</h2><p>Celle-ci est en pause et ne joue plus aucun son. Rien n'est perdu.</p><button className="principal" autoFocus onClick={() => dispatchEvent(new Event("pofima-ici"))}>Continuer ici</button></div></div>}
       <div className="avis" role="status">{avis}</div>
+      {neuve && !guide && !ailleurs && (!actif || e.id === "pause") && <div className="nouvelle" role="status"><p><b>Nouvelle version disponible</b><span>Vos notes et vos marques restent.</span></p><div><button className="plus-tard" onClick={() => { remise.current = neuve; setNeuve(""); }}>Plus tard</button><button className="recharger" onClick={mettreAJour}>Recharger</button></div></div>}
 
       <dialog ref={dialogue} onClose={() => setTimeout(() => { if (!document.activeElement?.matches(":focus-visible")) document.activeElement?.blur(); })} onClick={(x) => x.target === dialogue.current && dialogue.current.close()}>
         <div className="boite">

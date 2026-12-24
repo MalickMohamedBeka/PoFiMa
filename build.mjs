@@ -1,3 +1,4 @@
+import { execSync } from "node:child_process";
 // dist/ : le site. windows/app/index.html : la même application en un seul fichier.
 import { build } from "esbuild";
 import { createHash } from "node:crypto";
@@ -28,13 +29,17 @@ fs.rmSync("dist", { recursive: true, force: true });
 fs.cpSync("public", "dist", { recursive: true });
 // Le style voyage dans le code : après une mise à jour, l'un ne peut plus être neuf et l'autre ancien
 const archivo = police("archivo.woff2");
-fs.writeFileSync("dist/app.js", `document.head.append(Object.assign(document.createElement("style"),{textContent:${JSON.stringify(archivo + css)}}));\n${js}`);
+const version = createHash("sha1").update(js + moteur.text + css + fs.readFileSync("dist/index.html")).digest("hex").slice(0, 10);
+// Date du dernier commit : un serveur en retard ne doit pas annoncer une version plus vieille comme neuve
+let quand; try { quand = +execSync("git log -1 --format=%ct", { stdio: ["ignore", "pipe", "ignore"] }).toString().trim() || 0; } catch { quand = 0; } quand ||= Math.floor(Date.now() / 1000);
+const jsSite = js.replaceAll("VERSION_SITE", version).replaceAll("DATE_SITE", String(quand));
+fs.writeFileSync("dist/version.json", JSON.stringify({ v: version, quand }));
+fs.writeFileSync("dist/app.js", `document.head.append(Object.assign(document.createElement("style"),{textContent:${JSON.stringify(archivo + css)}}));\n${jsSite}`);
 fs.writeFileSync("dist/lecteur.js", moteur.text);
 fs.writeFileSync("windows/app/lecteur.js", moteur.text);
 fs.copyFileSync("src/trouver-article.mjs", "windows/app/trouver-article.mjs");
 fs.cpSync("public/sons", "windows/app/sons", { recursive: true });
 fs.writeFileSync("dist/style.css", archivo + css); // encore demandé par les pages ouvertes avant la mise à jour
-const version = createHash("sha1").update(js + moteur.text + css + fs.readFileSync("dist/index.html")).digest("hex").slice(0, 10);
 fs.writeFileSync("dist/sw.js", fs.readFileSync("public/sw.js", "utf8").replace("VERSION_MOTEUR", versionMoteur).replace("VERSION", version));
 
 const woff = fs.readFileSync("public/archivo.woff2").toString("base64");
