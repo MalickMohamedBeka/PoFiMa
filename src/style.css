@@ -591,3 +591,11 @@ a.principal,a.ecouter{display:grid;place-items:center;text-decoration:none;text-
 /* Les messages se posent sous la barre du haut, quelle que soit la hauteur du titre */
 .app:not(.lecture) .avis{top:calc(var(--tete,76px) + 6px)}.app.lecture .avis{top:calc(var(--tete,71px) + 61px)}@media (max-height:460px) and (min-aspect-ratio:1/1){.app.lecture .avis{top:calc(var(--tete,56px) + 46px)}}
 .recherche{user-select:none;-webkit-user-select:none}.recherche input{user-select:text;-webkit-user-select:text}
+/* Pause : le titre long laisse leur place aux commandes */
+@media (min-aspect-ratio:1/1) and (min-height:461px){.app.pause:has(header .tres-long) .temps:not(.long),.app.pause:has(header .tres-long) .temps{font-size:min(26vh,18vw)}}
+/* Mes lectures : titres entiers */
+.lectures li b{display:block;-webkit-line-clamp:none;line-clamp:none;overflow:visible}
+/* Lecteur sur tablette et téléphone debout : le titre a sa propre ligne */
+@media (max-width:900px) and (max-aspect-ratio:1/1) and (min-height:700px){.app.lecture header{flex-wrap:wrap}.app.lecture header textarea{display:block;order:5;flex:0 0 100%;font-size:14px;padding:0 4px}}
+@media (max-width:380px) and (max-height:700px){.app:has(header .tres-long) .temps{font-size:min(17vh,26vw)}}
+@media (max-width:380px) and (max-height:700px){.app:has(header .tres-long) .question{display:none}}

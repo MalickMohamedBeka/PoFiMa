@@ -837,6 +837,7 @@ function App() {
   const noter = (cle, v) => { setFiche((f) => ({ ...f, [cle]: v })); setEnregistre(""); setASauver((a) => (a.fiche ? a : { ...a, fiche: true })); };
   const chercher = async (colle) => {
     const doi = colle || extraireDoi(fiche.doi), adresse = fiche.doi.trim();
+    if (!pdf && (doi || LIEN.test(adresse))) retenirLien(colle || adresse);
     if (!doi && !pdf && LIEN.test(adresse)) return recuperer(adresse);
     if (!doi && titre.trim().length < 12) { dire("Collez un DOI ou écrivez le titre, puis cliquez : je retrouve le reste."); return document.getElementById(titre.trim() ? "note-titre" : "note-doi")?.focus(); }
     const n = ++recherche.current, avant = demande.current, libre = () => !pdfRef.current && avant === demande.current; setCherche(true);
@@ -1042,7 +1043,7 @@ function App() {
         </section>
         {e.id !== "pause" && <div className={`scene ${notes || fini ? "avec-notes" : ""}`}>
           <Article etape={s.etape} avance={avance} ecarte={s.ecarte} />
-          {(notes || fini) && <Notes key={e.id} ouvert={!!pdf} phase={fini ? null : e.id} {...{ fiche, noter, titre, setTitre: changerTitre, chercher, cherche: cherche || charge }} marques={marques} voir={pdf ? voir : null} fermer={fini ? null : () => setNotes(false)} />}
+          {(notes || fini) && <Notes key={e.id} ouvert={!!pdf} phase={fini ? null : e.id} {...{ fiche, noter, titre, setTitre: changerTitre, chercher, cherche: cherche || charge }} marques={marques} voir={pdf ? voir : null} fermer={fini ? null : () => { setNotes(false); setTimeout(() => document.querySelector(".bouton-noter")?.focus({ preventScroll: true }), 60); }} />}
           {!notes && !fini && !pdf && <button className="ouvrir-pdf" title="Ouvrir un PDF, ou le déposer ici" disabled={charge} onClick={() => choixPdf.current.click()}><Trace d={T.livre} t={26} /><span><b>{charge ? "Ouverture…" : "Ouvrir l'article en PDF"}</b><small>Facultatif, vous pouvez lire ailleurs</small></span></button>}
           {!notes && !fini && !pdf && <form className="ouvrir-lien" onSubmit={ouvrirLien}><input id="lien-article" list="dernier-lien" autoComplete="off" spellCheck={false} value={lien} onChange={(x) => setLien(x.target.value)} placeholder="ou collez un lien, un DOI" aria-label="Lien ou DOI de l'article" enterKeyHint="go" /><button disabled={charge || !lien.trim()}>Lire</button></form>}
         </div>}

@@ -62,10 +62,11 @@ const enMarge = (rects, marques = [], moi) => {
   const mots = b ? [...page.querySelectorAll(".textLayer span")].filter((x) => x.firstChild?.nodeType === 3 && x.textContent.trim()).map((x) => { const z = x.getBoundingClientRect(); return { l: (z.left - b.left) / e, r: (z.right - b.left) / e, t: (z.top - b.top) / e, b: (z.bottom - b.top) / e }; }).filter((z) => z.r > z.l) : [];
   const poses = marques.filter((m) => m.marque && m.id !== moi && m.page === r[0] && m.point).map((m) => { const z = auBord(v, m.point); return { l: z.left, r: z.left + t, t: z.top, b: z.top + t }; });
   // Bords de la colonne : on suit la ligne de proche en proche
-  let g = q.left, d = q.left + q.width; const ligne = mots.filter((z) => Math.min(z.b, q.top + q.height) - Math.max(z.t, q.top) > q.height * 0.4);
+  let g = q.left, d = q.left + q.width; const debout = q.height > q.width * 1.5; // texte couché sur le côté ou figure haute : on reste contre le passage
+  const ligne = debout ? [] : mots.filter((z) => Math.min(z.b, q.top + q.height) - Math.max(z.t, q.top) > q.height * 0.4);
   for (let k = 0; k < 60; k++) { const g0 = g, d0 = d; for (const z of ligne) { if (z.l < g && z.r > g - q.height * 0.9) g = z.l; if (z.r > d && z.l < d + q.height * 0.9) d = z.r; } if (g === g0 && d === d0) break; }
   const dansColonne = rects.filter((x) => x[0] === r[0]).map((x) => enEcran(v, x.slice(1)).left).filter((x) => x > q.left - v.width * 0.45); g = Math.min(g, ...dansColonne);
-  const bout = mots.length ? [Math.min(...mots.map((z) => z.l)), Math.max(...mots.map((z) => z.r))] : [g, d], y = q.top + q.height / 2 - t / 2, milieu = (g + d) / 2 > v.width / 2;
+  const bout = mots.length ? [Math.min(...mots.map((z) => z.l)), Math.max(...mots.map((z) => z.r))] : [g, d], y = debout || q.height > t * 2 ? q.top : q.top + q.height / 2 - t / 2, milieu = (g + d) / 2 > v.width / 2;
   const touche = (x, h, l, jeu) => l.some((z) => z.l < x + t - jeu && z.r > x + jeu && z.t < h + t - jeu && z.b > h + jeu);
   const X = [g - t - 3, d + 3, ...(milieu ? [bout[1] + 3, bout[0] - t - 3] : [bout[0] - t - 3, bout[1] + 3])].filter((x) => x >= 0 && x <= v.width - t);
   for (const x of X) for (let k = 0; k < 4; k++) { const h = y + k * (t + 1); if (h <= v.height - t && !touche(x, h, mots, 2) && !touche(x, h, poses, 1)) return versPoint(v, x, h); }
@@ -311,7 +312,7 @@ export default function Lecture({ doc, moteurPdf, marques, setMarques, phase, se
       if (!cadre) return; const c = cadre; setCadre(null); setOutil(null);
       if (Math.abs(c.x2 - c.x) < 8 || Math.abs(c.y2 - c.y) < 8) return;
       const h = zone.current.parentElement.getBoundingClientRect(), bas = Math.max(c.y, c.y2) + c.b.top - h.top;
-      setMenu({ zone: true, texte: "", rects: [[c.n, ...convertir(c.n, c.x, c.y, c.x2, c.y2)]], x: Math.max(8, Math.min(h.width - 372, Math.min(c.x, c.x2) + c.b.left - h.left)), y: bas + 250 < h.height ? bas + 10 : Math.max(8, h.height - 260) });
+      setMenu({ zone: true, texte: "", rects: [[c.n, ...convertir(c.n, c.x, c.y, c.x2, c.y2)]], x: Math.max(8, Math.min(h.width - 372, Math.min(c.x, c.x2) + c.b.left - h.left)), y: bas + 10, haut: Math.min(c.y, c.y2) + c.b.top - h.top, l: Math.min(c.x, c.x2) + c.b.left - h.left, r: Math.max(c.x, c.x2) + c.b.left - h.left, bas: h.width <= 640 || h.height < 330 });
     },
   };
   /* Recherche */
