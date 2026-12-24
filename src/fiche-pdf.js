@@ -41,16 +41,16 @@ function papier(format) {
   return { doc, police, pas, entete, pied, W, H };
 }
 
-// Marqueur : forme marine, dessin blanc, comme à l'écran
+// Marqueur : sa couleur, contour marine, comme à l'écran
 function dessinerMarqueur(doc, cle, x, y, t) {
   const m = MARQUEURS[cle], e = t / 24, tracer = (d) => { let v = 0; for (const [, o, q] of d.matchAll(/([MLHCZ])([^MLHCZ]*)/g)) {
     const c = (q.match(/-?[\d.]+/g) || []).map(Number);
     if (o === "Z") doc.close(); else if (o === "H") doc.lineTo(x + c[0] * e, y + v * e);
     else { v = c[c.length - 1]; doc[{ M: "moveTo", L: "lineTo", C: "curveTo" }[o]](...c.map((z, i) => (i % 2 ? y : x) + z * e)); }
   } };
-  doc.setDrawColor(...MARINE); doc.setFillColor(...MARINE); doc.setLineCap("round"); doc.setLineJoin("round"); doc.setLineWidth(1.5 * e); tracer(m.forme); doc.fillStroke();
-  if (m.trait) { doc.setDrawColor(255, 255, 255); doc.setLineWidth(2.4 * e); tracer(m.trait); doc.stroke(); }
-  if (m.plein) { doc.setFillColor(255, 255, 255); tracer(m.plein); doc.fill(); }
+  doc.setDrawColor(...MARINE); doc.setFillColor(...hexa(m.couleur)); doc.setLineCap("round"); doc.setLineJoin("round"); doc.setLineWidth(1.5 * e); tracer(m.forme); doc.fillStroke();
+  if (m.trait) { doc.setLineWidth(2.2 * e); tracer(m.trait); doc.stroke(); }
+  if (m.plein) { doc.setFillColor(...MARINE); tracer(m.plein); doc.fill(); }
 }
 export function creerPdf({ titre, fiche, etat, temps, debut, lecteur, prevu, phases, sections, marques = [], marqueurs = {}, images = {} }) {
   const { doc, police, pas, entete, pied } = papier("a4");
@@ -135,7 +135,7 @@ export function creerPdf({ titre, fiche, etat, temps, debut, lecteur, prevu, pha
       const l = points.filter((m) => m.marque === cle); if (!l.length) continue;
       y += 3; place(16); dessinerMarqueur(doc, cle, G - 0.4, y + 0.2, 4.8);
       police(10.5, true); doc.text(k.nom, G + 6, y + 3.8); y += 6;
-      l.forEach((m) => { citer(m, null); y += 1.2; });
+      l.forEach((m) => { citer(m, m.rects.length ? hexa(teinte(m)) : null); y += 1.2; });
     }
   }
   // Passages surlignés sans section : ils comptent aussi
@@ -187,7 +187,6 @@ function peindre(t, taille, large) {
 }
 // notes : marques annotées, dans l'ordre de leurs numéros. Rend les octets et, pour chaque note, sa page, sa hauteur et le cadre de son lien (mm)
 export function creerNotes({ marques, notes, sections, format }) {
-  const pointille = (x, y, l) => { doc.setFillColor(...MARINE); for (let i = 0.4; i < l; i += 1.2) doc.circle(x + i, y, 0.24, "F"); }; // passage qui porte seulement un marqueur
   const cles = sections.filter((s) => marques.some((m) => m.section === s.cle)), poses = Object.keys(MARQUEURS).filter((k) => marques.some((m) => m.marque === k));
   if (!notes.length && !cles.length && !poses.length) return null;
   const { doc, police, pas, entete, W, H } = papier(format), D = G + 9, large = W - D - G, places = [];
@@ -201,12 +200,12 @@ export function creerNotes({ marques, notes, sections, format }) {
     const l = doc.getTextWidth(p); places.push({ page: doc.getNumberOfPages(), y, lien: [W - G - l - 1, y, l + 2, 6] }); y += 7.5;
     const t = net(m.texte);
     if (manque(m.texte || "") && typeof document !== "undefined") { for (const img of peindre(m.texte, 9.5, large - 3)) {
-      place(5.4); if (teinte(m)) { doc.setFillColor(...hexa(teinte(m))); doc.rect(D, y, large, 4.7, "F"); } else pointille(D, y + 4.6, large);
+      place(5.4); doc.setFillColor(...hexa(teinte(m))); doc.rect(D, y, large, 4.7, "F");
       if (trait(m)) { doc.setFillColor(...hexa(trait(m))); doc.rect(D, y + 4.2, large, 0.5, "F"); }
       doc.addImage(img, "PNG", D + 1.5, y - 0.2, large - 3, 9.5 * 1.5 * 0.3528, undefined, "FAST"); y += 5.4;
     } y += 1; }
     else if (t) { police(9.5, false); for (const q of doc.splitTextToSize(t, large - 3)) {
-      place(5.4); police(9.5, false); const w = doc.getTextWidth(q) + 3; if (teinte(m)) { doc.setFillColor(...hexa(teinte(m))); doc.rect(D, y, w, 4.7, "F"); } else pointille(D, y + 4.6, w);
+      place(5.4); police(9.5, false); const w = doc.getTextWidth(q) + 3; doc.setFillColor(...hexa(teinte(m))); doc.rect(D, y, w, 4.7, "F");
       if (trait(m)) { doc.setFillColor(...hexa(trait(m))); doc.rect(D, y + 4.2, w, 0.5, "F"); }
       doc.text(q, D + 1.5, y + 3.4); y += 5.4;
     } y += 1; }

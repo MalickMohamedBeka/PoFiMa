@@ -506,7 +506,9 @@ a.principal,a.ecouter{display:grid;place-items:center;text-decoration:none;text-
 .recherche{position:absolute;z-index:4;top:10px;left:14px;right:14px;height:42px;display:flex;align-items:center;gap:2px;background:#fff;color:#161A28;border-radius:9px;padding:0 4px 0 13px}
 .recherche svg{flex:none}.recherche input{flex:1;min-width:0;border:0;background:none;font:inherit;font-size:16px;color:inherit;min-height:40px;padding:0 6px;outline:0}.recherche:focus-within{outline:3px solid var(--corail)}.recherche input::placeholder{color:#5A6474;opacity:1}
 .recherche span{font-size:14px;font-weight:600;color:#4A5363;white-space:nowrap;font-variant-numeric:tabular-nums}.recherche button{width:38px;height:40px;display:grid;place-items:center;border:0;border-radius:7px;background:none;color:inherit;flex:none}.recherche button:hover:not(:disabled){background:#EAEEF3}.recherche button:disabled{opacity:.35}
-.trouves{position:absolute;inset:0;mix-blend-mode:multiply;pointer-events:none}.trouves i{position:absolute;border-radius:3px;outline:1.5px solid var(--marine);outline-offset:1px}.trouves .ici{outline-width:4px;outline-offset:2px}
+.trouves{position:absolute;inset:0;pointer-events:none}.trouves i{position:absolute;border-radius:2px;background:#C3CAD5;box-shadow:0 0 0 1.5px #C3CAD5;mix-blend-mode:multiply}
+/* Résultat courant : blanc sur noir, impossible à confondre avec une marque */
+.trouves .ici{background:#fff;box-shadow:0 0 0 3px #fff;mix-blend-mode:difference;animation:trouve .45s ease-out}@keyframes trouve{from{transform:scale(1.7)}}@media (prefers-reduced-motion:reduce){.trouves .ici{animation:none}}
 .chercher-lectures{width:100%;margin-top:12px;font:inherit;font-size:16px;color:inherit;border:1.5px solid #B4BECB;border-radius:8px;padding:9px 12px;min-height:44px}.lectures li .extrait-lecture{color:#161A28;font-style:italic}
 @media (max-width:640px){.bouton-arret{display:none}}@media (max-width:1500px){.bouton-arret.rond span{display:inline}}
 /* Pauses : quatre commandes rondes, bien écartées, chacune avec son nom */
@@ -544,11 +546,16 @@ a.principal,a.ecouter{display:grid;place-items:center;text-decoration:none;text-
 .lecteur .defile{top:58px;padding-top:4px}.recherche input{min-height:38px}.recherche button{height:36px}.recherche:focus-within{outline-offset:-1px}
 @media (max-width:640px){.recherche{top:8px;left:10px;right:10px;height:40px}.lecteur .defile{top:52px}}
 @media (max-height:460px) and (min-aspect-ratio:1/1){.recherche{top:4px;height:34px}.recherche input{min-height:32px}.recherche button{height:32px}.lecteur .defile{top:42px}}
-/* Marqueurs : reconnus par leur forme, sans couleur */
-.m-forme{fill:var(--marine,#1E2B3D);stroke:var(--marine,#1E2B3D)}.m-trait{stroke:#fff}.m-plein{fill:#fff}
-.outils .m-forme,.filtres [aria-pressed=true] .m-forme{fill:#fff;stroke:#fff}.outils .m-trait,.filtres [aria-pressed=true] .m-trait{stroke:var(--marine,#1E2B3D)}.outils .m-plein,.filtres [aria-pressed=true] .m-plein{fill:var(--marine,#1E2B3D)}
 .cadre{opacity:1;background:rgb(30 43 61/.1)}
 .app.lecture .avis{top:132px}@media (max-height:460px) and (min-aspect-ratio:1/1){.app.lecture .avis{top:104px}}
 /* Ce qui joue vraiment ; et fenêtre mise en veille quand une autre a la main */
 .panneau-sons:not(.conseils)>p.en-cours{display:block;margin:10px 0 2px;padding:8px 12px;border-radius:8px;background:#EAEEF3;color:#161A28;font-size:14.5px;font-variant-numeric:tabular-nums}.panneau-sons>p.en-cours.coupe{background:#FFE3E0}
 .ailleurs{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:20px;background:rgb(12 16 28/.82)}.ailleurs .boite{background:#fff;color:#161A28;border-radius:14px;padding:26px 28px;max-width:440px}.ailleurs h2{font-size:24px;text-wrap:balance}.ailleurs p{margin:12px 0 20px;font-size:17px;line-height:1.45}
+/* Barre de recherche transparente : elle prend la couleur de la phase, le texte celle de l'écran */
+.recherche{background:rgb(255 255 255/.08);color:inherit;border:1.5px solid color-mix(in srgb,currentColor 42%,transparent)}.recherche:hover{border-color:color-mix(in srgb,currentColor 70%,transparent)}
+.recherche input::placeholder{color:inherit;opacity:.85}.recherche span{color:inherit}.recherche button:hover:not(:disabled){background:color-mix(in srgb,currentColor 18%,transparent)}
+.recherche:focus-within{outline:2.5px solid currentColor;border-color:transparent}
+/* Article et panneau : rien ne passe de l'un à l'autre */
+.app{--panneau:clamp(320px,26.5vw,400px)}main.atelier:not(.seul){grid-template-columns:minmax(0,1fr) var(--panneau)}.lecteur .defile{scrollbar-gutter:stable both-edges}
+@media (min-width:901px){.app.lecture header{padding-right:12px}.app.lecture:has(main.atelier:not(.seul)) nav .ico{width:42px}.app.lecture:has(main.atelier:not(.seul)) .avis{left:calc((100% - var(--panneau))/2);max-width:calc(100% - var(--panneau) - 28px)}}
+@media (max-width:900px){main.atelier:not(.seul){grid-template-columns:minmax(0,1fr)}}

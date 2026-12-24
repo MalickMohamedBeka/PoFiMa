@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { COULEURS, FEUTRES, MARQUEURS, TEINTES_SECTION, teinte, trait } from "./marqueurs.js";
+import { COULEURS, FEUTRES, MARQUEURS, TEINTES_SECTION, encadre, teinte, trait } from "./marqueurs.js";
 import { MARINE } from "./marque.js";
 import Recherche from "./recherche.jsx";
 
@@ -27,8 +27,8 @@ export const chargerMoteur = () => moteur ||= new Promise((ok, non) => {
 });
 
 export const Marqueur = ({ cle, t = 22 }) => { const m = MARQUEURS[cle]; return (
-  <svg className="marqueur" viewBox="0 0 24 24" width={t} height={t} aria-hidden="true" strokeLinecap="round" strokeLinejoin="round">
-    <path className="m-forme" d={m.forme} strokeWidth="1.5" />{m.trait && <path className="m-trait" d={m.trait} fill="none" strokeWidth="2.4" />}{m.plein && <path className="m-plein" d={m.plein} stroke="none" />}
+  <svg className="marqueur" viewBox="0 0 24 24" width={t} height={t} aria-hidden="true" stroke={MARINE} strokeLinecap="round" strokeLinejoin="round">
+    <path d={m.forme} fill={m.couleur} strokeWidth="1.5" />{m.trait && <path d={m.trait} fill="none" strokeWidth="2.2" />}{m.plein && <path d={m.plein} fill={MARINE} stroke="none" />}
   </svg>); };
 
 const Trace = ({ d, t = 20 }) => <svg viewBox="0 0 24 24" width={t} height={t} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
@@ -53,8 +53,7 @@ const enMarge = (rects) => {
   return versPoint(v, Math.max(2, bord - 21), q.top - 2);
 };
 // Surlignage libre : aplat. Passage envoyé dans une section : fond pâle et souligné
-// Marqueur seul : pointillé sous le texte, cadre autour d'une figure
-export const habit = (m) => !teinte(m) ? { background: "none", ...(m.texte ? { borderBottom: `2.5px dotted ${MARINE}` } : { border: `2.5px dotted ${MARINE}` }) } : ({ background: teinte(m), ...(trait(m) ? { boxShadow: `inset 0 -2px 0 ${trait(m)}` } : {}) });
+export const habit = (m) => encadre(m) ? { background: "none", border: `3px solid ${teinte(m)}` } : ({ background: teinte(m), ...(trait(m) ? { boxShadow: `inset 0 -2px 0 ${trait(m)}` } : {}) });
 
 /* ---------- Une page : dessin, texte sélectionnable, marques ---------- */
 const Page = React.memo(function Page({ doc, n, echelle, taille, marques, choisie, moteurPdf, noterTaille, racine, saisir, trouves }) {
@@ -283,12 +282,15 @@ export default function Lecture({ doc, moteurPdf, marques, setMarques, phase, se
     },
   };
   /* Recherche */
-  const [vus, setVus] = useState({ liste: [], i: 0 });
+  const [vus, setVus] = useState({ liste: [], i: 0 }), vise = useRef(null);
   const montrer = useCallback((liste, i) => {
-    setVus({ liste, i }); const t = liste[i], v = t && vues.current[t.page]; if (!v) { if (t) aller(t.page); return; }
+    setVus({ liste, i }); const t = liste[i]; vise.current = t; if (!t) return;
+    // Page pas encore connue : on la mesure, puis on va jusqu'au mot et pas seulement en haut de la page
+    if (!vues.current[t.page]) { aller(t.page); doc.getPage(t.page).then((p) => { if (vise.current !== t) return; noterTaille(t.page, p.getViewport({ scale: 1 })); requestAnimationFrame(() => vise.current === t && montrer(liste, i)); }).catch(() => {}); return; }
+    const v = vues.current[t.page];
     const q = enEcran(v, t.rects[0]), z = zone.current; aller(t.page, Math.max(0, q.top / v.height - 0.16));
     const e = echelleVue.current, x = q.left * e; if (z.scrollWidth > z.clientWidth + 2 && (x < z.scrollLeft + 20 || x + q.width * e > z.scrollLeft + z.clientWidth - 20)) z.scrollLeft = x - z.clientWidth / 3;
-  }, []);
+  }, [doc]);
   const echelleVue = useRef(1); echelleVue.current = echelle;
   const trouves = useMemo(() => { const o = {}; vus.liste.forEach((t, k) => (o[t.page] ||= []).push({ ...t, k, ici: k === vus.i })); return o; }, [vus]);
   const parPage = useMemo(() => { const o = {}; for (const m of marques) for (const n of new Set([m.page, ...m.rects.map((r) => r[0])])) (o[n] ||= []).push(m); return o; }, [marques]);
@@ -299,7 +301,7 @@ export default function Lecture({ doc, moteurPdf, marques, setMarques, phase, se
       <div className="defile" ref={zone} onScroll={surDefilement} onClick={clic} {...tirer} tabIndex="0" aria-label="Article">
         {Array.from({ length: doc.numPages }, (_, i) => <Page key={i} racine={zone} doc={doc} n={i + 1} echelle={echelle} taille={tailles[i + 1] || defaut} marques={parPage[i + 1] || VIDE} choisie={choisie} moteurPdf={moteurPdf} noterTaille={noterTaille} saisir={saisir} trouves={trouves[i + 1]} />)}
       </div>
-      <Recherche {...{ doc, moteurPdf, page, montrer }} fermer={() => zone.current?.focus({ preventScroll: true })} />
+      <Recherche {...{ doc, moteurPdf, page, montrer, dire }} fermer={() => zone.current?.focus({ preventScroll: true })} />
       {cadre && (() => { const h = zone.current.parentElement.getBoundingClientRect(); return <div className="cadre" style={{ left: Math.min(cadre.x, cadre.x2) + cadre.b.left - h.left, top: Math.min(cadre.y, cadre.y2) + cadre.b.top - h.top, width: Math.abs(cadre.x2 - cadre.x), height: Math.abs(cadre.y2 - cadre.y) }} />; })()}
 
       {menu && <div className={`menu ${menu.bas ? "en-bas" : ""}`} data-haut={menu.haut ?? 0} style={menu.bas ? undefined : { left: menu.x, top: menu.y }} role="toolbar" aria-label="Marquer ce passage" ref={placer} onPointerDown={(e) => e.preventDefault()}>
