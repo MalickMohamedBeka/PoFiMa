@@ -565,7 +565,6 @@ a.principal,a.ecouter{display:grid;place-items:center;text-decoration:none;text-
 .menu .vers button{border-radius:10px;font-weight:600;text-align:center;transition:filter .15s,transform .15s}.menu:not(.en-bas) .vers button{min-height:42px;padding:0 4px}
 .menu .vers button:hover{filter:brightness(.94) saturate(1.25)}.menu .vers button:active{transform:scale(.97)}.menu.en-bas .vers{border:0;margin-bottom:2px}
 .menu{user-select:none;-webkit-user-select:none}
-/* Petit logo, centré entre le titre et les icônes */
-.logo-tete{flex:none;display:grid;place-items:center}.logo-tete .logo{height:34px}
-@supports (field-sizing:content){.app.lecture header textarea{flex:0 1 auto;field-sizing:content}.logo-tete{flex:1 0 34px}}
+/* Petit logo, tout à gauche de la barre de lecture */
+.logo-tete{flex:none;display:grid;place-items:center;margin-right:-4px}.logo-tete .logo{height:22px}
 @media (max-width:900px){.logo-tete{display:none}}

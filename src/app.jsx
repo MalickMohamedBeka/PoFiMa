@@ -936,6 +936,7 @@ function App() {
       {decor && <Decor key={decor.id} id={decor.id} avance={avance} />}
 
       <header>
+        {lecture && <span className="logo-tete" title={SIGNATURE}><Logo /></span>}
         {lecture && <div className="compact">
           {fini ? <button className="second" onClick={() => setRelire(false)}>Revenir à la fiche</button> : <>
             <Sablier key={sablier.tour} avance={sablier.avance} coule={actif} />
@@ -945,7 +946,6 @@ function App() {
             <button className="rond clair bouton-arret" aria-label="Arrêter ou recommencer" title="Arrêter, recommencer ou quitter l'article" onClick={() => arret.current.showModal()}><Trace d={T.arreter} t={20} /><span>Arrêter</span></button></>}
         </div>}
         <textarea ref={champTitre} rows="1" className={titre.length > 130 ? "tres-long" : titre.length > 65 ? "long" : ""} value={titre} onChange={(x) => setTitre(x.target.value.replace(/\s*\n\s*/g, " "))} onKeyDown={(x) => { if (x.key === "Enter") { x.preventDefault(); x.target.blur(); } }} placeholder="Titre de l'article à lire" aria-label="Titre de l'article" maxLength={400} />
-        {lecture && <span className="logo-tete" title={SIGNATURE}><Logo /></span>}
         <nav className="efface">
           {pdf && !fini && e.id !== "pause" && <button className="ico" aria-label={lecture ? "Grand minuteur" : "Revenir à l'article"} title={lecture ? "Grand minuteur" : "Revenir à l'article"} onClick={() => setGrand(lecture)}><Trace d={lecture ? T.grand : T.livre} t={22} /></button>}
           {decor && <button className="ico" aria-label="Changer l'ambiance de la pause" title={`Ambiance : ${decor.nom}. Cliquez pour changer`} onClick={() => { const k = s.etape === 1 ? 0 : 1, d = [...(r.decors || [0, 1])]; d[k] = (d[k] + 1) % DECORS.length; regler("decors")(d); }}><Trace d={T.ambiance} t={22} /></button>}
