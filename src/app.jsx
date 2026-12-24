@@ -31,7 +31,7 @@ const TEINTES = {
   p1: ["#1B4B8F", "#113463"], p2: ["#14574A", "#0C3B32"], p3: ["#6B2145", "#48142E"],
   fin: [MARINE, "#141E2C"],
 };
-const DEFAUT = { p1: 10, p2: 25, p3: 15, pause: 5, decors: [0, 1], son: true, pausePlein: true, lecteur: "", sons: ["horloge"], horloge: "classique", sourate: 55, recitateur: "alafasy", volume: 70, plein: true, auto: true };
+const DEFAUT = { p1: 10, p2: 25, p3: 15, pause: 5, decors: [0, 1], son: true, pausePlein: true, lecteur: "", sons: ["horloge"], horloge: "classique", sourate: 55, recitateur: "alafasy", volume: 70, plein: true, auto: true, tempsCache: false };
 const CLE = "pomodoro-lecture-v1";
 
 const enMin = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
@@ -518,6 +518,7 @@ function App() {
   const e = fini ? { id: "fin", nom: s.ecarte ? "Article écarté" : "Article terminé" } : ETAPES[s.etape];
   const total = duree(s.etape, r);
   const chrono = s.chrono && !fini;
+  const masque = r.tempsCache && !fini && e.id !== "pause"; // lire sans pression : le minuteur tourne, on ne le voit pas. En pause, le temps reste visible
   const part = 1 - s.reste / total; // en chrono, on s'approche de la fin sans jamais l'atteindre
   const avance = fini ? 1 : chrono && part > 0.8 ? 1 - 0.2 * Math.exp(-(part - 0.8) / 0.2) : borne(part, 0, 1);
   const sec = chrono ? Math.max(0, Math.floor((total - s.reste) / 1000)) : Math.ceil(s.reste / 1000), mm = String(Math.floor(sec / 60)).padStart(2, "0"), ss = String(sec % 60).padStart(2, "0");
@@ -615,7 +616,7 @@ function App() {
     return () => { document.removeEventListener("visibilitychange", voirPage); removeEventListener("pagehide", partir); removeEventListener("beforeunload", fermer); removeEventListener("storage", autre); removeEventListener("focus", voirPage); removeEventListener("pofima-ici", voirPage); };
   }, []);
   useEffect(() => sauver.current(), [retour, guideVu, marques, aSauver, accueil, r, titre, fiche, pdf, s.etape, sec, actif, s.chrono]);
-  useEffect(() => { document.title = fini ? (aSauver.fiche ? "PDF à télécharger" : "Article terminé") : actif ? `${mm}:${ss} ${e.nom}` : NOM; }, [sec, actif, s.etape, aSauver.fiche]);
+  useEffect(() => { document.title = fini ? (aSauver.fiche ? "PDF à télécharger" : "Article terminé") : actif ? (masque ? e.nom : `${mm}:${ss} ${e.nom}`) : NOM; }, [sec, actif, s.etape, aSauver.fiche, masque]);
 
   // Écran maintenu allumé pendant une phase
   useEffect(() => {
@@ -643,6 +644,7 @@ function App() {
     if (r.plein && !plein && !mini) ouvrirPlein(true);
     agir({ t: "jouer" });
   };
+  const basculerTemps = () => { regler("tempsCache")(!r.tempsCache); dire(r.tempsCache ? "" : "Temps masqué, le minuteur continue. Cliquez au même endroit pour le revoir."); };
   const basculer = () => {
     if (fini) return;
     const depasse = s.chrono && s.reste <= 0;
@@ -804,7 +806,7 @@ function App() {
   const petit = innerWidth <= 900;
   const visite = [
     { titre: "On fait le tour ?", texte: "En une minute, je vous montre comment lire un article, le marquer et repartir avec votre fiche." },
-    { cible: ".compact", titre: "Votre minuteur", texte: "Le temps de la phase en cours. Le bouton coloré démarre ou suspend." + (matchMedia("(pointer:coarse)").matches ? "" : " La barre Espace fait pareil."), avant: montrerExemple },
+    { cible: ".compact", titre: "Votre minuteur", texte: "Le temps de la phase en cours. Il vous met la pression ? Cliquez dessus pour le masquer, et de nouveau pour le revoir. Le bouton coloré démarre ou suspend." + (matchMedia("(pointer:coarse)").matches ? "" : " La barre Espace fait pareil."), avant: montrerExemple },
     { cible: ".rond.clair", titre: "Fini plus tôt ?", texte: "Passez à l'étape suivante sans attendre la fin du temps. Le temps réellement passé est gardé dans le bilan.", avant: montrerExemple },
     { cible: innerWidth > 640 ? ".bouton-arret" : "nav [aria-label='Réglages']", titre: "Arrêter quand vous voulez", texte: `${innerWidth > 640 ? "Ce bouton permet" : "Dans les réglages, « Arrêter ou recommencer » permet"} d'ajouter 5 minutes, de refaire l'étape ou de quitter l'article. Rien n'est perdu : tout va dans « Mes lectures ».`, avant: montrerExemple },
     { cible: ".recherche", titre: "Chercher un mot", texte: "Tapez un mot : PoFiMa le montre dans l'article. Entrée passe au résultat suivant.", avant: montrerExemple },
@@ -974,7 +976,7 @@ function App() {
         {lecture && <div className="compact">
           {fini ? <button className="second" onClick={() => setRelire(false)}>Revenir à la fiche</button> : <>
             <Sablier key={sablier.tour} avance={sablier.avance} coule={actif} />
-            <div className="compact-temps"><span>{e.nom}{chrono && ", chrono"}</span><strong role="timer" aria-label={`${mm} minutes ${ss} secondes`}>{mm}:{ss}</strong></div>
+            <button className="compact-temps" title={masque ? "Afficher le temps" : "Masquer le temps"} onClick={basculerTemps}><span>{e.nom}{chrono && ", chrono"}</span>{masque ? <em>Temps masqué</em> : <strong role="timer" aria-label={`${mm} minutes ${ss} secondes`}>{mm}:{ss}</strong>}</button>
             <button className="rond" aria-label={action} title={`${action} (Espace)`} onClick={jouer}><Trace d={actif ? T.pause : T.jouer} t={22} /></button>
             <button className="rond clair" aria-label={passer} title={`${passer} (T)`} onClick={terminer}><Trace d={T.passer} t={22} /><span>{passer}</span></button>
             <button className="rond clair bouton-arret" aria-label="Arrêter ou recommencer" title="Arrêter, recommencer ou quitter l'article" onClick={() => arret.current.showModal()}><Trace d={T.arreter} t={20} /><span>Arrêter</span></button></>}
@@ -1003,7 +1005,8 @@ function App() {
       {!lecture && <main>
         <section className="texte" key={s.etape}>
           <h1>{e.nom}{chrono && " "}{chrono && <small>chrono</small>}</h1>
-          {!fini && <div className={`temps ${mm.length > 2 ? "long" : ""}`} role="timer" aria-label={`${mm} minutes ${ss} secondes`}><b><span key={mm}>{mm}</span></b>
+          {masque && <button className="temps masque" title="Afficher le temps" onClick={basculerTemps}><Sablier key={sablier.tour} avance={sablier.avance} coule={actif} /><em>Temps masqué<small>Cliquez pour l'afficher</small></em></button>}
+          {!fini && !masque && <div className={`temps ${e.id === "pause" ? "" : "cliquable"} ${mm.length > 2 ? "long" : ""}`} role="timer" aria-label={`${mm} minutes ${ss} secondes`} title={e.id === "pause" ? undefined : "Masquer le temps"} onClick={e.id === "pause" ? undefined : basculerTemps}><b><span key={mm}>{mm}</span></b>
             <div className="cote"><i className={actif && !chrono && sec <= 10 ? "bientot" : ""}><span key={!chrono && sec <= 10 ? sec : "x"}>{ss}</span></i><Sablier key={sablier.tour} avance={sablier.avance} coule={actif} /></div></div>}
           {!fini && <><p className="but">{decor ? decor.but : e.but}</p><p className="question">{e.question}</p></>}
           {fini && <div className="fiche">
@@ -1079,6 +1082,7 @@ function App() {
           {!fini && (pdf || avance > 0 || s.etape > 0) && <button className="ecouter arret-tel" onClick={() => { dialogue.current.close(); arret.current.showModal(); }}>Arrêter ou recommencer</button>}
           {PHASES.map((p) => <Compteur key={p.id} label={p.nom} v={r[p.id]} max={99} set={regler(p.id)} />)}
           <Compteur label="Pauses" v={r.pause} max={30} set={regler("pause")} />
+          <Choix label="Afficher le temps en lisant" v={!r.tempsCache} set={(v) => regler("tempsCache")(!v)} />
           <Choix label="Enchaîner les étapes" v={r.auto} set={regler("auto")} />
           <Choix label="Plein écran au démarrage" v={r.plein} set={regler("plein")} />
           {bureau && <Choix label="Pause affichée en plein écran" v={r.pausePlein} set={regler("pausePlein")} />}

@@ -2,12 +2,14 @@
 
 Lire un article scientifique en trois phases (survoler, lire, critiquer), au rythme d'un Pomodoro ou d'un chrono, et repartir avec une fiche de lecture et l'article annoté en PDF.
 
+Le temps peut se masquer d'un clic, pour lire sans pression : le minuteur continue.
+
 - Ouvrir un article : fichier PDF, lien ou DOI (en accès libre)
 - Surligner, poser des marqueurs, écrire des notes, envoyer un passage dans la bonne section de la fiche
 - Conseils de lecture pour chaque phase, pauses illustrées, sons de concentration
 - Deux PDF à la fin : la fiche de lecture et l'article annoté
 
-**Site : https://pofima.pages.dev** (version 2.8)
+**Site : https://pofima.pages.dev** (version 2.10)
 
 © 2026 Malick MOHAMED BEKA. Tous droits réservés.
 
